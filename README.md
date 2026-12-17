@@ -4,6 +4,17 @@
 
 纯 Python 3 标准库实现，无需安装任何依赖。
 
+## 安装包（Windows）
+
+从 GitHub Releases 下载 `RiChang-Setup-1.0.0.zip`（https://github.com/Tohie-ll/RiChang/releases/latest ），解压后双击 `install.bat`：
+
+- 需要本机已安装 Python 3（含 tkinter）；程序本身零第三方依赖
+- 默认安装到 `%LOCALAPPDATA%\RiChang`，也可用 `python installer.py install --dir <目录>` 指定位置
+- 安装器会复制程序、写入登录自启动项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\RichangTokenWidget` 并启动守护进程；升级安装会保留已有的 `config.json`（API Key 不丢失）
+- 卸载：运行安装目录下的 `uninstall.bat`（结束进程、移除自启动项并删除安装目录，包括其中的 `config.json`）
+
+重新构建安装包：`python installer/build_installer.py`，输出 `dist/RiChang-Setup-<版本>.zip`。
+
 ## 桌面悬浮挂件（贴屏幕右下角）
 
 ```powershell
@@ -76,6 +87,7 @@ python server.py
 |---|---|
 | `widget.py` | 贴屏幕右下角的桌面悬浮挂件（tkinter，零依赖） |
 | `watchdog.py` | 守护进程：Claude 桌面应用打开时自动拉起挂件 |
+| `installer/` | Windows 安装包源码：`installer.py`、`install.bat`、`uninstall.bat`、构建脚本 `build_installer.py` |
 | `启动悬浮挂件.bat` | 双击后台启动守护（进而拉起挂件） |
 | `server.py` | 本地 HTTP 服务与 `/api/*` 路由 |
 | `usage_tracker.py` | 聚合 Claude Code 今日用量 |
