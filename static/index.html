@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Token 用量控制器 · DeepSeek 余额</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="9" fill="#191919"/><rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="none" stroke="#338ced" stroke-opacity="0.45"/><path d="M8 21.5l4.2-6.4 3.2 3.2 4.2-7.4 3.4 4.6" fill="none" stroke="#338ced" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="15.5" r="2.1" fill="#338ced"/></svg>
+        </span>
+        <div class="brand-text">
+          <h1>Token 用量控制器</h1>
+          <p>今日 Claude Code 用量 · 按 DeepSeek API 价格折算 · 实时余额</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="date-chip" id="date-chip">—</span>
+        <div class="segmented" role="group" aria-label="计费口径">
+          <button type="button" class="seg-btn is-active" data-tier="flash">deepseek-flash</button>
+          <button type="button" class="seg-btn" data-tier="pro">deepseek-v4-pro</button>
+        </div>
+        <button type="button" class="btn btn-ghost" id="refresh-btn" title="立即刷新用量与余额">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          刷新
+        </button>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" role="status" hidden></div>
+
+    <section class="hero-grid" aria-label="今日用量总览">
+      <article class="card hero-card">
+        <p class="card-label">今日 Token 使用量</p>
+        <p class="hero-value" id="hero-total">—</p>
+        <p class="hero-sub" id="hero-sub">正在统计…</p>
+      </article>
+      <article class="card stat-card">
+        <p class="stat-label"><span class="swatch" style="--c: var(--s1)"></span>输入 · 缓存命中</p>
+        <p class="stat-value" id="stat-hit">—</p>
+        <p class="stat-sub" id="stat-hit-sub">—</p>
+      </article>
+      <article class="card stat-card">
+        <p class="stat-label"><span class="swatch" style="--c: var(--s2)"></span>输入 · 缓存未命中</p>
+        <p class="stat-value" id="stat-miss">—</p>
+        <p class="stat-sub" id="stat-miss-sub">—</p>
+      </article>
+      <article class="card stat-card">
+        <p class="stat-label"><span class="swatch" style="--c: var(--s3)"></span>输出</p>
+        <p class="stat-value" id="stat-output">—</p>
+        <p class="stat-sub" id="stat-output-sub">—</p>
+      </article>
+    </section>
+
+    <section class="two-col">
+      <article class="card cost-card">
+        <header class="card-head">
+          <div>
+            <p class="card-label">今日折算消耗</p>
+            <p class="big-value" id="cost-total">—</p>
+          </div>
+          <span class="pill" id="cost-tier-pill">deepseek-flash</span>
+        </header>
+        <p class="card-note" id="cost-note">按 DeepSeek 官方定价换算今日 token 用量。</p>
+        <div class="segbar" id="cost-segbar" role="img" aria-label="今日折算消耗按计费项拆分"></div>
+        <ul class="legend" id="cost-legend"></ul>
+      </article>
+
+      <article class="card balance-card">
+        <header class="card-head">
+          <div>
+            <p class="card-label">DeepSeek 剩余余额</p>
+            <p class="big-value" id="balance-total">—</p>
+          </div>
+          <span class="status-badge" id="balance-badge" data-state="pending"><span class="status-dot"></span><span id="balance-badge-text">连接中</span></span>
+        </header>
+        <p class="card-note" id="balance-sub">正在连接 DeepSeek 余额接口…</p>
+        <p class="balance-meta" id="balance-meta"></p>
+
+        <form class="key-form" id="page-key-form" hidden autocomplete="off">
+          <label class="key-label" for="page-key-input" id="page-key-label">粘贴 DeepSeek API Key 以连接余额接口</label>
+          <div class="key-row">
+            <input class="key-input" id="page-key-input" type="password" name="api_key" placeholder="sk-..." spellcheck="false" autocomplete="off" />
+            <button type="submit" class="btn btn-primary">保存并连接</button>
+          </div>
+          <p class="key-msg" id="page-key-msg"></p>
+        </form>
+        <div class="balance-actions" id="balance-actions" hidden>
+          <button type="button" class="link-btn" id="change-key-btn">更换 API Key</button>
+          <button type="button" class="link-btn" id="clear-key-btn">清除已保存的 Key</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="tables-grid">
+      <article class="card table-card">
+        <h2 class="table-title">按模型</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th scope="col">模型</th><th scope="col" class="num">请求</th><th scope="col" class="num">缓存命中</th><th scope="col" class="num">未命中</th><th scope="col" class="num">输出</th><th scope="col" class="num">折算消耗</th></tr>
+            </thead>
+            <tbody id="model-rows"></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="card table-card">
+        <h2 class="table-title">按项目</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th scope="col">项目</th><th scope="col" class="num">请求</th><th scope="col" class="num">Token 总量</th><th scope="col" class="num">折算消耗</th></tr>
+            </thead>
+            <tbody id="project-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footnote">
+      <p><strong>统计口径</strong>：读取本机 Claude Code 会话记录（<code>~/.claude/projects/**/*.jsonl</code>），按 <code>message.id</code> 去重，统计本地时区今日的 assistant 用量；Claude 的缓存写入 token 按“输入 · 缓存未命中”计价。</p>
+      <p><strong>折算价格</strong>：DeepSeek 官方定价（截至 <span id="pricing-date">—</span>，<a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing" target="_blank" rel="noopener noreferrer">api-docs.deepseek.com</a>），单位元 / 百万 tokens。<span id="pricing-rules"></span></p>
+      <p><strong>余额来源</strong>：DeepSeek <code>GET /user/balance</code> 实时查询，每 20 秒最多请求一次，点击“刷新”可立即更新。</p>
+    </footer>
+  </div>
+
+  <!-- 左下角常驻控制器 -->
+  <aside class="dock" id="dock" aria-label="今日用量控制器">
+    <header class="dock-head">
+      <span class="status-dot dock-status" id="dock-dot" data-state="pending" aria-hidden="true"></span>
+      <span class="dock-title">今日用量</span>
+      <span class="dock-date" id="dock-date">—</span>
+      <span class="dock-mini" id="dock-mini"></span>
+      <button type="button" class="dock-toggle" id="dock-toggle" aria-expanded="true" aria-label="折叠或展开控制器" title="折叠 / 展开">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </header>
+    <div class="dock-body" id="dock-body">
+      <div class="dock-block">
+        <div class="dock-row">
+          <div class="dock-row-main">
+            <span class="dock-k">今日 Token</span>
+            <span class="dock-v" id="dock-tokens">—</span>
+          </div>
+          <span class="dock-sub" id="dock-tokens-sub">—</span>
+        </div>
+        <div class="segbar segbar-thin" id="dock-segbar" aria-hidden="true"></div>
+      </div>
+
+      <div class="dock-block">
+        <div class="dock-row">
+          <div class="dock-row-main">
+            <span class="dock-k">折算消耗 <span class="dock-tier" id="dock-tier">deepseek-flash</span></span>
+            <span class="dock-v" id="dock-cost">—</span>
+          </div>
+          <span class="dock-sub" id="dock-cost-sub">—</span>
+        </div>
+      </div>
+
+      <div class="dock-divider" role="separator"></div>
+
+      <div class="dock-block dock-block-balance">
+        <div class="dock-row">
+          <div class="dock-row-main">
+            <span class="dock-k">DeepSeek 剩余余额</span>
+            <span class="dock-v dock-v-strong" id="dock-balance">—</span>
+          </div>
+          <span class="dock-sub" id="dock-balance-sub">—</span>
+        </div>
+        <form class="dock-key" id="dock-key-form" hidden autocomplete="off">
+          <label class="dock-key-label" for="dock-key-input">配置 DeepSeek API Key</label>
+          <div class="dock-key-row">
+            <input class="key-input key-input-sm" id="dock-key-input" type="password" name="api_key" placeholder="sk-..." spellcheck="false" autocomplete="off" />
+            <button type="submit" class="btn btn-primary btn-sm">保存</button>
+          </div>
+          <p class="key-msg" id="dock-key-msg"></p>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

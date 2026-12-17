@@ -1,0 +1,164 @@
+"""本地 HTTP 服务：提供主界面静态文件与 /api/* 接口。
+
+启动：python server.py [--port 8765] [--no-open]
+只监听 127.0.0.1。
+"""
+import argparse
+import json
+import mimetypes
+import os
+import sys
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import deepseek
+import pricing
+import usage_tracker
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+MAX_BODY_BYTES = 16 * 1024
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "RichangTokenController/1.0"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _send_json(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8")
+
+    def _send_file(self, filename):
+        name = os.path.basename(filename)
+        path = os.path.join(STATIC_DIR, name)
+        if not os.path.isfile(path):
+            self._send(404, b"Not Found", "text/plain; charset=utf-8")
+            return
+        ext = os.path.splitext(name)[1].lower()
+        ctype = CONTENT_TYPES.get(ext) or mimetypes.guess_type(name)[0] or "application/octet-stream"
+        with open(path, "rb") as fh:
+            body = fh.read()
+        self._send(200, body, ctype)
+
+    def _read_json_body(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_BODY_BYTES:
+            raise ValueError("请求体为空或过大")
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ValueError("请求体不是有效的 JSON")
+        if not isinstance(data, dict):
+            raise ValueError("请求体必须是 JSON 对象")
+        return data
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        route = parsed.path
+        query = parse_qs(parsed.query)
+
+        if route == "/" or route == "/index.html":
+            return self._send_file("index.html")
+        if route.startswith("/static/"):
+            return self._send_file(route[len("/static/"):])
+
+        if route == "/api/summary":
+            tier = (query.get("tier") or [pricing.DEFAULT_TIER])[0]
+            try:
+                return self._send_json(200, usage_tracker.summarize(tier=tier))
+            except Exception as exc:  # noqa: BLE001 - 返回给前端展示，避免服务中断
+                return self._send_json(500, {"error": f"统计今日用量失败：{exc}"})
+
+        if route == "/api/balance":
+            force = (query.get("force") or ["0"])[0] in ("1", "true", "yes")
+            try:
+                return self._send_json(200, deepseek.fetch_balance(force=force))
+            except Exception as exc:  # noqa: BLE001
+                return self._send_json(200, {"configured": True, "ok": False, "error": f"查询余额失败：{exc}"})
+
+        if route == "/api/config":
+            return self._send_json(200, deepseek.describe_config())
+
+        if route == "/favicon.ico":
+            return self._send_file("favicon.svg")
+
+        return self._send_json(404, {"error": "Not Found"})
+
+    def do_HEAD(self):
+        return self.do_GET()
+
+    def do_POST(self):
+        route = urlparse(self.path).path
+        if route != "/api/config":
+            return self._send_json(404, {"error": "Not Found"})
+        try:
+            body = self._read_json_body()
+            result = deepseek.set_api_key(body.get("api_key", ""))
+        except ValueError as exc:
+            return self._send_json(400, {"error": str(exc)})
+        except OSError as exc:
+            return self._send_json(500, {"error": f"保存配置失败：{exc}"})
+        return self._send_json(200, result)
+
+    def do_DELETE(self):
+        route = urlparse(self.path).path
+        if route != "/api/config":
+            return self._send_json(404, {"error": "Not Found"})
+        try:
+            result = deepseek.clear_api_key()
+        except OSError as exc:
+            return self._send_json(500, {"error": f"清除配置失败：{exc}"})
+        return self._send_json(200, result)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Token 用量控制器：今日 token 用量 / DeepSeek 折算消耗 / DeepSeek 剩余余额")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
+    parser.add_argument("--no-open", action="store_true", help="启动后不自动打开浏览器")
+    args = parser.parse_args(argv)
+
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    url = f"http://127.0.0.1:{args.port}/"
+    print(f"Token 用量控制器已启动：{url}")
+    print("按 Ctrl+C 停止服务。")
+    if not args.no_open:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n服务已停止。")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
