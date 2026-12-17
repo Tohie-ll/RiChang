@@ -50,3 +50,42 @@ def cost_of(hit_tokens, miss_tokens, output_tokens, dt, tier):
         miss_tokens * price["miss"] / 1_000_000,
         output_tokens * price["output"] / 1_000_000,
     )
+
+
+WEEKDAY_LABELS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+
+def describe_period(now=None):
+    """当前北京时间所处时段（高峰 / 空闲）及下一次切换时间。"""
+    now = (now or datetime.now(tz=BEIJING)).astimezone(BEIJING)
+    peak = is_peak(now)
+
+    probe = now.replace(second=0, microsecond=0)
+    change = None
+    for _ in range(4 * 24 * 60):
+        probe += timedelta(minutes=1)
+        if is_peak(probe) != peak:
+            change = probe
+            break
+
+    result = {
+        "is_peak": peak,
+        "label": "高峰时段" if peak else "空闲时段",
+        "beijing_time": now.strftime("%H:%M"),
+        "next_is_peak": not peak,
+        "next_change_day": "",
+        "next_change_time": "",
+        "next_change_label": "",
+    }
+    if change is not None:
+        days = (change.date() - now.date()).days
+        if days == 0:
+            day_label = "今日"
+        elif days == 1:
+            day_label = "明日"
+        else:
+            day_label = WEEKDAY_LABELS[change.weekday()]
+        result["next_change_day"] = day_label
+        result["next_change_time"] = change.strftime("%H:%M")
+        result["next_change_label"] = f"{day_label} {change.strftime('%H:%M')}"
+    return result

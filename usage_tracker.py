@@ -156,6 +156,7 @@ def summarize(today=None, tier=pricing.DEFAULT_TIER, projects_dir=PROJECTS_DIR):
         "tier_version": tier_info["version"],
         "tokens": tokens,
         "cost": _round_cost(cost),
+        "period": pricing.describe_period(),
         "by_model": finish(by_model.values()),
         "by_project": finish(by_project.values()),
         "pricing": {

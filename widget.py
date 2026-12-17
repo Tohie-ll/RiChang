@@ -369,6 +369,9 @@ class Widget:
         if s is None:
             return self.state["load_error"] or "正在统计今日用量…"
         text = f"今日 {fmt_token(s['tokens']['total'])} · {fmt_cny(s['cost']['total'])}"
+        period_label = (s.get("period") or {}).get("label")
+        if period_label:
+            text += f" · {period_label}"
         if b is None:
             tail = "余额连接中"
         elif not b.get("configured"):
@@ -509,13 +512,22 @@ class Widget:
         # 区块二：折算消耗
         tier_label = s["tier_label"] if s else pricing.get_tier(pricing.DEFAULT_TIER)["label"]
         self.text(x0, px(172), "折算消耗", 11, INK2)
-        self.text(xr, px(172), tier_label, 10.5, INK3, "normal", "e")
+        period = (s or {}).get("period") or {}
+        period_label = period.get("label") or "时段 —"
+        period_color = WARN if period.get("is_peak") else GOOD
+        if s is not None:
+            pf = self.font(11)
+            self.text(xr, px(172), period_label, 11, INK, "normal", "e")
+            self.dot(xr - pf.measure(period_label) - px(9), px(172), period_color, px(3.5))
+        else:
+            self.text(xr, px(172), period_label, 11, INK3, "normal", "e")
         if s is None:
             self.text(x0, px(194), "—", 22, INK2, "bold")
             self.text(x0, px(218), "按 DeepSeek 官方分时价折算", 10, INK2)
         else:
             c = s["cost"]
             self.text(x0, px(194), fmt_cny(c["total"]), 22, INK, "bold")
+            self.text(xr, px(194), tier_label, 10.5, INK3, "normal", "e")
             self.text(x0, px(218), f"命中 {fmt_cny(c['hit'])} · 未命中 {fmt_cny(c['miss'])} · 输出 {fmt_cny(c['output'])}", 10, INK2)
 
         self.divider(x0, xr, px(234))

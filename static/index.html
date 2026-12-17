@@ -20,6 +20,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <span class="period-chip" id="period-chip" data-state="pending" title="按北京时间判断：周一至周五 9:00-12:00、14:00-18:00 为高峰时段，其余为空闲时段（空闲价为高峰价一半）"><span class="status-dot"></span><span id="period-chip-text">时段检测中…</span></span>
         <span class="date-chip" id="date-chip">—</span>
         <div class="segmented" role="group" aria-label="计费口径">
           <button type="button" class="seg-btn is-active" data-tier="flash">deepseek-flash</button>
@@ -64,7 +65,10 @@
             <p class="card-label">今日折算消耗</p>
             <p class="big-value" id="cost-total">—</p>
           </div>
-          <span class="pill" id="cost-tier-pill">deepseek-flash</span>
+          <div class="card-head-tags">
+            <span class="pill period-pill" id="cost-period-pill" data-state="pending"><span class="status-dot"></span><span id="cost-period-text">—</span></span>
+            <span class="pill" id="cost-tier-pill">deepseek-flash</span>
+          </div>
         </header>
         <p class="card-note" id="cost-note">按 DeepSeek 官方定价换算今日 token 用量。</p>
         <div class="segbar" id="cost-segbar" role="img" aria-label="今日折算消耗按计费项拆分"></div>
@@ -134,6 +138,7 @@
     <header class="dock-head">
       <span class="status-dot dock-status" id="dock-dot" data-state="pending" aria-hidden="true"></span>
       <span class="dock-title">今日用量</span>
+      <span class="dock-period" id="dock-period" data-state="pending"><span class="status-dot"></span><span id="dock-period-text">—</span></span>
       <span class="dock-date" id="dock-date">—</span>
       <span class="dock-mini" id="dock-mini"></span>
       <button type="button" class="dock-toggle" id="dock-toggle" aria-expanded="true" aria-label="折叠或展开控制器" title="折叠 / 展开">

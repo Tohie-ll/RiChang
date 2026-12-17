@@ -109,10 +109,32 @@
     ];
   }
 
+  function renderPeriod(p) {
+    if (!p) return;
+    const peak = !!p.is_peak;
+    const stateName = peak ? 'warn' : 'ok';
+    const nextLabel = peak ? '转空闲' : '转高峰';
+
+    const chip = $('period-chip');
+    chip.dataset.state = stateName;
+    const chipText = p.next_change_label ? `${p.label} · ${p.next_change_label} ${nextLabel}` : p.label;
+    $('period-chip-text').textContent = chipText;
+    chip.title = `北京时间 ${p.beijing_time} · 周一至周五 9:00-12:00、14:00-18:00 为高峰时段，其余为空闲时段（空闲价为高峰价一半）`;
+
+    const pill = $('cost-period-pill');
+    pill.dataset.state = stateName;
+    $('cost-period-text').textContent = p.label;
+
+    const dockPeriod = $('dock-period');
+    dockPeriod.dataset.state = stateName;
+    $('dock-period-text').textContent = p.label;
+  }
+
   function renderSummary(s) {
     const t = s.tokens;
     const c = s.cost;
 
+    renderPeriod(s.period);
     $('date-chip').textContent = `${s.date} · 今日`;
     $('hero-total').textContent = fmtInt(t.total);
     $('hero-sub').textContent = `${s.requests} 次请求 · 输入 ${fmtTokenCompact(t.input)} · 输出 ${fmtTokenCompact(t.output)}`;

@@ -73,6 +73,21 @@ body {
   white-space: nowrap;
 }
 
+.period-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink);
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 6px 11px 6px 9px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.period-chip .status-dot { width: 7px; height: 7px; }
+
 .segmented {
   display: inline-flex;
   padding: 3px;
@@ -223,6 +238,11 @@ body {
   white-space: nowrap;
   flex: none;
 }
+.card-head-tags { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.period-pill { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.period-pill .status-dot { width: 7px; height: 7px; box-shadow: none; }
+.period-pill[data-state="ok"] .status-dot { background: var(--good); box-shadow: none; }
+.period-pill[data-state="warn"] .status-dot { background: var(--warning); box-shadow: none; }
 
 .segbar { display: flex; gap: 2px; height: 12px; margin-top: 18px; }
 .segbar-seg { height: 100%; min-width: 4px; flex: 0 1 0; border-radius: 4px; background: var(--c); transition: flex-grow 0.3s ease; }
@@ -255,9 +275,13 @@ body {
 }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
 .status-dot[data-state="ok"],
-.status-badge[data-state="ok"] .status-dot { background: var(--good); box-shadow: 0 0 0 3px rgba(10, 172, 35, 0.2); }
+.status-badge[data-state="ok"] .status-dot,
+.period-chip[data-state="ok"] > .status-dot,
+.dock-period[data-state="ok"] > .status-dot { background: var(--good); box-shadow: 0 0 0 3px rgba(10, 172, 35, 0.2); }
 .status-dot[data-state="warn"],
-.status-badge[data-state="warn"] .status-dot { background: var(--warning); box-shadow: 0 0 0 3px rgba(251, 179, 21, 0.18); }
+.status-badge[data-state="warn"] .status-dot,
+.period-chip[data-state="warn"] > .status-dot,
+.dock-period[data-state="warn"] > .status-dot { background: var(--warning); box-shadow: 0 0 0 3px rgba(251, 179, 21, 0.18); }
 .status-dot[data-state="error"],
 .status-badge[data-state="error"] .status-dot { background: var(--critical); box-shadow: 0 0 0 3px rgba(220, 60, 61, 0.22); }
 
@@ -350,6 +374,8 @@ body {
 }
 .dock-head { display: flex; align-items: center; gap: 8px; padding: 13px 10px 13px 16px; }
 .dock-title { font-size: 13px; font-weight: 650; letter-spacing: 0.02em; white-space: nowrap; }
+.dock-period { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.dock-period .status-dot { width: 6px; height: 6px; }
 .dock-date { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dock-mini {
   display: none;
