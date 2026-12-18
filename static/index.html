@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Token 用量控制器 · DeepSeek 余额</title>
+  <title>今日用量控制器 · DeepSeek 余额</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
@@ -15,8 +15,8 @@
           <svg viewBox="0 0 32 32" width="32" height="32"><rect width="32" height="32" rx="9" fill="#191919"/><rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="none" stroke="#338ced" stroke-opacity="0.45"/><path d="M8 21.5l4.2-6.4 3.2 3.2 4.2-7.4 3.4 4.6" fill="none" stroke="#338ced" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="15.5" r="2.1" fill="#338ced"/></svg>
         </span>
         <div class="brand-text">
-          <h1>Token 用量控制器</h1>
-          <p>今日 Claude Code 用量 · 按 DeepSeek API 价格折算 · 实时余额</p>
+          <h1>今日用量控制器</h1>
+          <p>今日 Claude Code 折算消耗 · 实时余额</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -35,29 +35,6 @@
 
     <div class="banner" id="banner" role="status" hidden></div>
 
-    <section class="hero-grid" aria-label="今日用量总览">
-      <article class="card hero-card">
-        <p class="card-label">今日 Token 使用量</p>
-        <p class="hero-value" id="hero-total">—</p>
-        <p class="hero-sub" id="hero-sub">正在统计…</p>
-      </article>
-      <article class="card stat-card">
-        <p class="stat-label"><span class="swatch" style="--c: var(--s1)"></span>输入 · 缓存命中</p>
-        <p class="stat-value" id="stat-hit">—</p>
-        <p class="stat-sub" id="stat-hit-sub">—</p>
-      </article>
-      <article class="card stat-card">
-        <p class="stat-label"><span class="swatch" style="--c: var(--s2)"></span>输入 · 缓存未命中</p>
-        <p class="stat-value" id="stat-miss">—</p>
-        <p class="stat-sub" id="stat-miss-sub">—</p>
-      </article>
-      <article class="card stat-card">
-        <p class="stat-label"><span class="swatch" style="--c: var(--s3)"></span>输出</p>
-        <p class="stat-value" id="stat-output">—</p>
-        <p class="stat-sub" id="stat-output-sub">—</p>
-      </article>
-    </section>
-
     <section class="two-col">
       <article class="card cost-card">
         <header class="card-head">
@@ -70,7 +47,7 @@
             <span class="pill" id="cost-tier-pill">deepseek-flash</span>
           </div>
         </header>
-        <p class="card-note" id="cost-note">按 DeepSeek 官方定价换算今日 token 用量。</p>
+        <p class="card-note" id="cost-note">按 DeepSeek 官方定价与分时价格换算今日折算消耗。</p>
         <div class="segbar" id="cost-segbar" role="img" aria-label="今日折算消耗按计费项拆分"></div>
         <ul class="legend" id="cost-legend"></ul>
       </article>
@@ -107,7 +84,7 @@
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr><th scope="col">模型</th><th scope="col" class="num">请求</th><th scope="col" class="num">缓存命中</th><th scope="col" class="num">未命中</th><th scope="col" class="num">输出</th><th scope="col" class="num">折算消耗</th></tr>
+              <tr><th scope="col">模型</th><th scope="col" class="num">请求</th><th scope="col" class="num">折算消耗</th></tr>
             </thead>
             <tbody id="model-rows"></tbody>
           </table>
@@ -118,7 +95,7 @@
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr><th scope="col">项目</th><th scope="col" class="num">请求</th><th scope="col" class="num">Token 总量</th><th scope="col" class="num">折算消耗</th></tr>
+              <tr><th scope="col">项目</th><th scope="col" class="num">请求</th><th scope="col" class="num">折算消耗</th></tr>
             </thead>
             <tbody id="project-rows"></tbody>
           </table>
@@ -146,17 +123,6 @@
       </button>
     </header>
     <div class="dock-body" id="dock-body">
-      <div class="dock-block">
-        <div class="dock-row">
-          <div class="dock-row-main">
-            <span class="dock-k">今日 Token</span>
-            <span class="dock-v" id="dock-tokens">—</span>
-          </div>
-          <span class="dock-sub" id="dock-tokens-sub">—</span>
-        </div>
-        <div class="segbar segbar-thin" id="dock-segbar" aria-hidden="true"></div>
-      </div>
-
       <div class="dock-block">
         <div class="dock-row">
           <div class="dock-row-main">

@@ -37,6 +37,19 @@ def _save_config(data):
         json.dump(data, fh, ensure_ascii=False, indent=2)
 
 
+def get_config_value(key, default=None):
+    return _load_config().get(key, default)
+
+
+def set_config_value(key, value):
+    cfg = _load_config()
+    if value is None:
+        cfg.pop(key, None)
+    else:
+        cfg[key] = value
+    _save_config(cfg)
+
+
 def get_api_key():
     env_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if env_key:

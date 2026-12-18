@@ -19,14 +19,6 @@
   // ---------- 格式化 ----------
   const fmtInt = (n) => Number(n || 0).toLocaleString('en-US');
 
-  function fmtTokenCompact(n) {
-    n = Number(n || 0);
-    if (n < 10000) return fmtInt(n);
-    if (n >= 1e8) return (n / 1e8).toFixed(2) + ' 亿';
-    const wan = n / 1e4;
-    return (wan >= 100 ? wan.toFixed(1) : wan.toFixed(2)) + ' 万';
-  }
-
   function fmtCny(v, digits) {
     v = Number(v || 0);
     if (digits != null) return '¥' + v.toFixed(digits);
@@ -101,11 +93,11 @@
   }
 
   // ---------- 渲染：今日用量 ----------
-  function tokenParts(s) {
+  function costParts(c) {
     return [
-      { name: '输入 · 缓存命中', short: '命中', color: 'var(--s1)', value: s.tokens.cache_hit, cost: s.cost.hit },
-      { name: '输入 · 缓存未命中', short: '未命中', color: 'var(--s2)', value: s.tokens.cache_miss, cost: s.cost.miss },
-      { name: '输出', short: '输出', color: 'var(--s3)', value: s.tokens.output, cost: s.cost.output },
+      { name: '输入 · 缓存命中', color: 'var(--s1)', value: c.hit, cost: c.hit },
+      { name: '输入 · 缓存未命中', color: 'var(--s2)', value: c.miss, cost: c.miss },
+      { name: '输出', color: 'var(--s3)', value: c.output, cost: c.output },
     ];
   }
 
@@ -113,58 +105,47 @@
     if (!p) return;
     const peak = !!p.is_peak;
     const stateName = peak ? 'warn' : 'ok';
-    const nextLabel = peak ? '转空闲' : '转高峰';
+    const nextName = peak ? '空闲时段' : '高峰时段';
+    const nextShort = peak ? '空闲' : '高峰';
+    const countdown = p.countdown_text || '';
+    const countdownShort = p.countdown_short || '';
 
     const chip = $('period-chip');
     chip.dataset.state = stateName;
-    const chipText = p.next_change_label ? `${p.label} · ${p.next_change_label} ${nextLabel}` : p.label;
-    $('period-chip-text').textContent = chipText;
-    chip.title = `北京时间 ${p.beijing_time} · 周一至周五 9:00-12:00、14:00-18:00 为高峰时段，其余为空闲时段（空闲价为高峰价一半）`;
+    $('period-chip-text').textContent = countdown ? `${p.label} · ${countdown}后进入${nextName}` : p.label;
+    chip.title = `北京时间 ${p.beijing_time} · ${p.next_change_label || '—'} 切换为${nextName} · 周一至周五 9:00-12:00、14:00-18:00 为高峰时段，其余为空闲时段（空闲价为高峰价一半）`;
 
     const pill = $('cost-period-pill');
     pill.dataset.state = stateName;
-    $('cost-period-text').textContent = p.label;
+    $('cost-period-text').textContent = countdownShort ? `${p.label} · ${countdownShort}后转${nextShort}` : p.label;
 
     const dockPeriod = $('dock-period');
     dockPeriod.dataset.state = stateName;
-    $('dock-period-text').textContent = p.label;
+    $('dock-period-text').textContent = countdownShort ? `${p.label}·${countdownShort}后转${nextShort}` : p.label;
+    dockPeriod.title = countdown ? `${countdown}后进入${nextName}（${p.next_change_label || '—'}）` : '';
   }
 
   function renderSummary(s) {
-    const t = s.tokens;
     const c = s.cost;
 
     renderPeriod(s.period);
     $('date-chip').textContent = `${s.date} · 今日`;
-    $('hero-total').textContent = fmtInt(t.total);
-    $('hero-sub').textContent = `${s.requests} 次请求 · 输入 ${fmtTokenCompact(t.input)} · 输出 ${fmtTokenCompact(t.output)}`;
-    setStat('stat-hit', t.cache_hit);
-    setStat('stat-miss', t.cache_miss);
-    setStat('stat-output', t.output);
 
     $('cost-total').textContent = fmtCny(c.total);
     $('cost-tier-pill').textContent = s.tier_label;
     $('cost-note').textContent = `按 ${s.tier_label}（${s.tier_version}）计费口径：缓存命中输入、未命中输入、输出分别计价，并按每次请求的北京时间区分高峰 / 空闲价。`;
 
-    const parts = tokenParts(s).map((p) => ({ ...p, value: p.cost }));
+    const parts = costParts(c);
     renderSegbar($('cost-segbar'), parts, c.total, true);
     renderLegend(parts, c.total);
 
-    renderSegbar($('dock-segbar'), tokenParts(s), t.total, false);
-    $('dock-date').textContent = s.date;
-    $('dock-tokens').textContent = fmtTokenCompact(t.total);
-    $('dock-tokens-sub').textContent = `输入 ${fmtTokenCompact(t.input)} · 输出 ${fmtTokenCompact(t.output)}`;
+    $('dock-date').textContent = s.date.slice(5);
     $('dock-tier').textContent = s.tier_label;
     $('dock-cost').textContent = fmtCny(c.total);
     $('dock-cost-sub').textContent = `${s.requests} 次请求`;
 
     renderTables(s);
     renderPricingNote(s.pricing);
-  }
-
-  function setStat(elId, value) {
-    $(elId).textContent = fmtTokenCompact(value);
-    $(elId + '-sub').textContent = `${fmtInt(value)} tokens`;
   }
 
   function renderSegbar(el, parts, total, withTip) {
@@ -196,7 +177,7 @@
     for (const p of parts) {
       const li = document.createElement('li');
       li.className = 'legend-row';
-      li.dataset.tip = `${p.name}\n${fmtInt(p.value)} tokens · ${fmtCny(p.cost)}`;
+      li.dataset.tip = `${p.name}\n${fmtCny(p.cost)} · ${fmtPct(share(p.cost, total))}`;
       li.tabIndex = 0;
 
       const sw = document.createElement('span');
@@ -223,16 +204,13 @@
   function renderTables(s) {
     const modelBody = $('model-rows');
     if (!s.by_model.length) {
-      modelBody.innerHTML = '<tr class="empty-row"><td colspan="6">今日暂无模型调用记录</td></tr>';
+      modelBody.innerHTML = '<tr class="empty-row"><td colspan="3">今日暂无模型调用记录</td></tr>';
     } else {
       modelBody.innerHTML = s.by_model
         .map(
           (m) => `<tr>
             <td class="model-name">${esc(m.model)}</td>
             <td class="num">${fmtInt(m.requests)}</td>
-            <td class="num">${fmtInt(m.tokens.cache_hit)}</td>
-            <td class="num">${fmtInt(m.tokens.cache_miss)}</td>
-            <td class="num">${fmtInt(m.tokens.output)}</td>
             <td class="num">${fmtCny(m.cost.total)}</td>
           </tr>`
         )
@@ -241,14 +219,13 @@
 
     const projectBody = $('project-rows');
     if (!s.by_project.length) {
-      projectBody.innerHTML = '<tr class="empty-row"><td colspan="4">今日暂无项目用量</td></tr>';
+      projectBody.innerHTML = '<tr class="empty-row"><td colspan="3">今日暂无项目用量</td></tr>';
     } else {
       projectBody.innerHTML = s.by_project
         .map(
           (p) => `<tr>
             <td class="name">${esc(p.project)}</td>
             <td class="num">${fmtInt(p.requests)}</td>
-            <td class="num">${fmtInt(p.tokens.total)}</td>
             <td class="num">${fmtCny(p.cost.total)}</td>
           </tr>`
         )
@@ -369,7 +346,7 @@
     const s = state.summary;
     const b = state.balance;
     const bits = [];
-    if (s) bits.push(`今日 ${fmtTokenCompact(s.tokens.total)} tok · ${fmtCny(s.cost.total)}`);
+    if (s) bits.push(`今日 ${fmtCny(s.cost.total)}`);
     if (b && b.ok) {
       const main = pickMainBalance(b.balance_infos || []);
       if (main) bits.push(`余额 ${currencySymbol(main.currency)}${Number(main.total_balance).toFixed(2)}`);

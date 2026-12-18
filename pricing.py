@@ -55,8 +55,25 @@ def cost_of(hit_tokens, miss_tokens, output_tokens, dt, tier):
 WEEKDAY_LABELS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 
+def _format_countdown(seconds):
+    """把剩余秒数格式化为 (完整文本, 紧凑文本)，如 ("60 小时 23 分钟", "60时23分")，不折算天数。"""
+    seconds = max(0, int(seconds))
+    hours, rem = divmod(seconds, 3600)
+    minutes = rem // 60
+    if hours > 0:
+        full = f"{hours} 小时 {minutes} 分钟" if minutes else f"{hours} 小时"
+        short = f"{hours}时{minutes}分" if minutes else f"{hours}时"
+    elif minutes > 0:
+        full = f"{minutes} 分钟"
+        short = f"{minutes}分"
+    else:
+        full = "不到 1 分钟"
+        short = "<1分"
+    return full, short
+
+
 def describe_period(now=None):
-    """当前北京时间所处时段（高峰 / 空闲）及下一次切换时间。"""
+    """当前北京时间所处时段（高峰 / 空闲）、下一次切换时间及倒计时。"""
     now = (now or datetime.now(tz=BEIJING)).astimezone(BEIJING)
     peak = is_peak(now)
 
@@ -73,9 +90,13 @@ def describe_period(now=None):
         "label": "高峰时段" if peak else "空闲时段",
         "beijing_time": now.strftime("%H:%M"),
         "next_is_peak": not peak,
+        "next_label": "高峰时段" if not peak else "空闲时段",
         "next_change_day": "",
         "next_change_time": "",
         "next_change_label": "",
+        "seconds_until_change": None,
+        "countdown_text": "",
+        "countdown_short": "",
     }
     if change is not None:
         days = (change.date() - now.date()).days
@@ -85,7 +106,12 @@ def describe_period(now=None):
             day_label = "明日"
         else:
             day_label = WEEKDAY_LABELS[change.weekday()]
+        remaining = (change - now).total_seconds()
+        full, short = _format_countdown(remaining)
         result["next_change_day"] = day_label
         result["next_change_time"] = change.strftime("%H:%M")
         result["next_change_label"] = f"{day_label} {change.strftime('%H:%M')}"
+        result["seconds_until_change"] = int(remaining)
+        result["countdown_text"] = full
+        result["countdown_short"] = short
     return result

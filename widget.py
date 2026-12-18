@@ -3,7 +3,8 @@
 - 折叠态：紧凑胶囊，显示 今日 token · 折算消耗 · DeepSeek 余额 摘要
 - 鼠标悬浮：展开卡片，显示 token 细分、折算价格拆分、DeepSeek 剩余余额明细
 - 左键点击（未配置 Key 时）：配置 DeepSeek API Key
-- 右键菜单：配置 API Key、立即刷新、打开主界面、退出
+- 全局热键 Alt+Q：切换隐藏 / 显示（默认显示）
+- 右键菜单：配置 API Key、立即刷新、隐藏挂件、打开主界面、退出
 
 运行：pythonw widget.py   （无控制台窗口）；调试可用 python widget.py
 """
@@ -39,7 +40,6 @@ INK = "#efefef"
 INK2 = "#9c9c9c"
 INK3 = "#737373"
 LINK = "#6aabf1"
-S1, S2, S3 = "#338ced", "#e76624", "#00a888"
 GOOD, WARN, CRIT = "#0aac23", "#fbb315", "#dc3c3d"
 TRANSPARENT_KEY = "#010203"
 FONT_FAMILY = "Microsoft YaHei UI"
@@ -59,30 +59,92 @@ MUTEX_NAME = "Local\\RichangTokenWidget"
 # 用户从右键菜单主动退出时的退出码，watchdog 收到后随之退出、不再拉起
 EXIT_USER_QUIT = 42
 
-# 逻辑像素（按屏幕 DPI 乘缩放系数 S）
-MARGIN = 14
+# 全局热键：切换隐藏 / 显示，默认 Alt+Q，可在 config.json 的 widget_hotkey 中修改或右键菜单设置
+HOTKEY_ID = 1
+DEFAULT_HOTKEY = "Alt+Q"
+HOTKEY_CONFIG_KEY = "widget_hotkey"
+HOTKEY_MOD_ALT = 0x0001
+HOTKEY_MOD_CONTROL = 0x0002
+HOTKEY_MOD_SHIFT = 0x0004
+HOTKEY_MOD_WIN = 0x0008
+HOTKEY_MOD_NOREPEAT = 0x4000
+WM_HOTKEY = 0x0312
+WM_APP_RELOAD_HOTKEY = 0x8001
+
+_user32 = ctypes.WinDLL("user32", use_last_error=True)
+_user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+_user32.PostThreadMessageW.restype = wintypes.BOOL
+_user32.GetKeyState.argtypes = [ctypes.c_int]
+_user32.GetKeyState.restype = ctypes.c_short
+
+
+def _key_down(vk):
+    return bool(_user32.GetKeyState(vk) & 0x8000)
+
+
+def _format_hotkey(mods, name):
+    parts = []
+    if mods & HOTKEY_MOD_CONTROL:
+        parts.append("Ctrl")
+    if mods & HOTKEY_MOD_ALT:
+        parts.append("Alt")
+    if mods & HOTKEY_MOD_SHIFT:
+        parts.append("Shift")
+    if mods & HOTKEY_MOD_WIN:
+        parts.append("Win")
+    parts.append(name)
+    return "+".join(parts)
+
+
+def parse_hotkey(text):
+    """解析 "Ctrl+Alt+Q" 这类快捷键文本，返回 (mods, vk, 规范文本)，非法时抛 ValueError。"""
+    parts = [p.strip() for p in str(text or "").split("+") if p.strip()]
+    mods = 0
+    key = None
+    for part in parts:
+        low = part.lower()
+        if low in ("ctrl", "control"):
+            mods |= HOTKEY_MOD_CONTROL
+        elif low == "alt":
+            mods |= HOTKEY_MOD_ALT
+        elif low == "shift":
+            mods |= HOTKEY_MOD_SHIFT
+        elif low in ("win", "windows"):
+            mods |= HOTKEY_MOD_WIN
+        else:
+            if key is not None:
+                raise ValueError("快捷键只能包含一个主键")
+            key = part
+    if key is None or mods == 0:
+        raise ValueError("快捷键需要一个修饰键（Ctrl / Alt / Shift / Win）加一个主键")
+    up = key.upper()
+    if len(up) == 1 and up.isascii() and (up.isalpha() or up.isdigit()):
+        vk, name = ord(up), up
+    elif up.startswith("F") and up[1:].isdigit() and 1 <= int(up[1:]) <= 12:
+        vk, name = 0x70 + int(up[1:]) - 1, up
+    else:
+        raise ValueError("主键仅支持字母 A-Z、数字 0-9 或 F1-F12")
+    return mods, vk, _format_hotkey(mods, name)
+
+
+def load_hotkey():
+    """读取保存的快捷键 (mods, vk)，无配置或非法时回退到默认 Alt+Q。"""
+    try:
+        mods, vk, canonical = parse_hotkey(deepseek.get_config_value(HOTKEY_CONFIG_KEY) or DEFAULT_HOTKEY)
+    except ValueError:
+        mods, vk, canonical = parse_hotkey(DEFAULT_HOTKEY)
+    return (mods, vk), canonical
+
+# 逻辑像素（按屏幕 DPI 乘缩放系数 S）；贴紧工作区最右下角（任务栏上沿 / 屏幕右缘）
+MARGIN = 0
 CARD_W = 304
-CARD_H = 318
+CARD_H = 204
 CARD_PAD = 16
 CAPSULE_H = 38
 CAPSULE_PAD_X = 16
 
 
 # ---------- 格式化（与主界面 app.js 保持一致） ----------
-def fmt_int(n):
-    return f"{int(n or 0):,}"
-
-
-def fmt_token(n):
-    n = int(n or 0)
-    if n < 10000:
-        return fmt_int(n)
-    if n >= 100_000_000:
-        return f"{n / 1e8:.2f} 亿"
-    wan = n / 1e4
-    return f"{wan:.1f} 万" if wan >= 100 else f"{wan:.2f} 万"
-
-
 def fmt_cny(v, digits=None):
     v = float(v or 0)
     if digits is not None:
@@ -255,6 +317,15 @@ class Widget:
         self.claude_hints = claude_hints if claude_hints is not None else CLAUDE_DESKTOP_PATH_HINTS
         self.claude_missed = 0
         self.user_quit = False
+        self.hidden = False
+        self.hotkey, self.hotkey_label = load_hotkey()
+        self.hotkey_ok = False
+        self.hotkey_queue = queue.Queue()
+        self.hotkey_ready = threading.Event()
+        self._listener_user32 = None
+        self.hotkey_thread_id = None
+        self._pending_hotkey = None
+        self._reload_done = threading.Event()
 
         self.menu = tk.Menu(
             self.root,
@@ -269,11 +340,17 @@ class Widget:
         self.menu.add_command(label="配置 DeepSeek API Key…", command=self.ask_api_key)
         self.menu.add_command(label="立即刷新", command=lambda: self.refresh_async(force=True))
         self.menu.add_separator()
+        self.hide_menu_index = self.menu.index("end") + 1
+        self.menu.add_command(label=f"隐藏挂件（{self.hotkey_label}）", command=self.hide_widget)
+        self.menu.add_command(label="设置快捷键…", command=self.ask_hotkey)
         self.menu.add_command(label="打开主界面", command=lambda: webbrowser.open("http://127.0.0.1:8765/"))
         self.menu.add_command(label="退出", command=self.quit_user)
 
         self.cv.bind("<Button-1>", self.on_click)
         self.cv.bind("<Button-3>", self.on_menu)
+
+        self.start_hotkey_listener()
+        self.hotkey_ready.wait(1.0)
 
         self.draw()
         self.refresh_async()
@@ -319,6 +396,11 @@ class Widget:
                 self.state["balance"] = balance
                 self.state["load_error"] = load_error
                 self.draw()
+        except queue.Empty:
+            pass
+        try:
+            while self.hotkey_queue.get_nowait():
+                self.toggle_hidden()
         except queue.Empty:
             pass
         self.root.after(120, self.poll_queue)
@@ -368,10 +450,16 @@ class Widget:
         b = self.state["balance"]
         if s is None:
             return self.state["load_error"] or "正在统计今日用量…"
-        text = f"今日 {fmt_token(s['tokens']['total'])} · {fmt_cny(s['cost']['total'])}"
-        period_label = (s.get("period") or {}).get("label")
+        text = f"今日 {fmt_cny(s['cost']['total'])}"
+        period = s.get("period") or {}
+        period_label = period.get("label")
         if period_label:
-            text += f" · {period_label}"
+            countdown_short = period.get("countdown_short")
+            if countdown_short:
+                next_short = "空闲" if period.get("is_peak") else "高峰"
+                text += f" · {period_label} {countdown_short}后转{next_short}"
+            else:
+                text += f" · {period_label}"
         if b is None:
             tail = "余额连接中"
         elif not b.get("configured"):
@@ -410,29 +498,13 @@ class Widget:
     def divider(self, x1, x2, y):
         self.cv.create_line(x1, y, x2, y, fill=DIVIDER, width=self.px(1))
 
-    def segbar(self, x, y, w, h, parts, total):
-        nonzero = [p for p in parts if p[1] > 0]
-        if not nonzero or total <= 0:
-            self.round_rect(x, y, x + w, y + h, h / 2, BG_RAISED)
-            return
-        gap = self.px(2)
-        avail = w - gap * (len(nonzero) - 1)
-        cur = x
-        for i, (color, value, _label) in enumerate(nonzero):
-            if i == len(nonzero) - 1:
-                end = x + w
-            else:
-                remaining_after = len(nonzero) - 1 - i
-                max_end = x + w - remaining_after * (gap + self.px(4))
-                end = min(cur + max(self.px(4), int(round(avail * value / total))), max_end)
-            self.round_rect(cur, y, end, y + h, h / 2, color)
-            cur = end + gap
-
     # ---------- 绘制 ----------
     def draw(self):
         cv = self.cv
         cv.delete("all")
         self.state["config_rect"] = None
+        # 每次重绘刷新工作区，任务栏位置 / 分辨率变化后仍贴在任务栏上方的右下角
+        self.area = work_area()
         if self.state["expanded"]:
             self.draw_expanded()
         else:
@@ -472,7 +544,6 @@ class Widget:
 
         x0 = px(CARD_PAD)
         xr = w - px(CARD_PAD)
-        cw = xr - x0
 
         # 头部
         self.dot(x0 + px(4), px(24), st_color)
@@ -480,75 +551,259 @@ class Widget:
         date_text = s["date"] if s else "—"
         self.text(xr, px(24), date_text, 11, INK3, "normal", "e")
 
-        # 区块一：今日 Token
-        self.text(x0, px(46), "今日 Token 使用量", 11, INK2)
-        token_parts = []
-        total_tokens = 0
-        if s is None:
-            self.text(x0, px(74), "统计中…", 22, INK2, "bold")
-        else:
-            t = s["tokens"]
-            total_tokens = t["total"]
-            self.text(x0, px(72), fmt_token(total_tokens), 26, INK, "bold")
-            self.text(xr, px(78), f"{s['requests']} 次请求", 11, INK2, "normal", "e")
-            token_parts = [
-                (S1, t["cache_hit"], "缓存命中"),
-                (S2, t["cache_miss"], "缓存未命中"),
-                (S3, t["output"], "输出"),
-            ]
-
-        self.segbar(x0, px(96), cw, px(6), token_parts, total_tokens)
-
-        # 三列 token 细分
-        col_w = cw / 3
-        for i, (color, value, label) in enumerate(token_parts):
-            cx = x0 + col_w * i
-            self.round_rect(cx, px(116), cx + px(7), px(123), px(2), color)
-            self.text(cx + px(11), px(119.5), label, 10.5, INK2)
-            self.text(cx, px(137), fmt_token(value), 13, INK, "bold")
-
-        self.divider(x0, xr, px(154))
-
-        # 区块二：折算消耗
+        # 区块一：折算消耗
         tier_label = s["tier_label"] if s else pricing.get_tier(pricing.DEFAULT_TIER)["label"]
-        self.text(x0, px(172), "折算消耗", 11, INK2)
+        self.text(x0, px(52), "折算消耗", 11, INK2)
         period = (s or {}).get("period") or {}
         period_label = period.get("label") or "时段 —"
         period_color = WARN if period.get("is_peak") else GOOD
+        countdown_text = period.get("countdown_text") or ""
+        period_display = f"{period_label} · {countdown_text}后转{'空闲' if period.get('is_peak') else '高峰'}" if countdown_text else period_label
         if s is not None:
             pf = self.font(11)
-            self.text(xr, px(172), period_label, 11, INK, "normal", "e")
-            self.dot(xr - pf.measure(period_label) - px(9), px(172), period_color, px(3.5))
+            self.text(xr, px(52), period_display, 11, INK, "normal", "e")
+            self.dot(xr - pf.measure(period_display) - px(9), px(52), period_color, px(3.5))
         else:
-            self.text(xr, px(172), period_label, 11, INK3, "normal", "e")
+            self.text(xr, px(52), period_label, 11, INK3, "normal", "e")
         if s is None:
-            self.text(x0, px(194), "—", 22, INK2, "bold")
-            self.text(x0, px(218), "按 DeepSeek 官方分时价折算", 10, INK2)
+            self.text(x0, px(76), "—", 22, INK2, "bold")
+            self.text(x0, px(100), "按 DeepSeek 官方分时价折算", 10, INK2)
         else:
             c = s["cost"]
-            self.text(x0, px(194), fmt_cny(c["total"]), 22, INK, "bold")
-            self.text(xr, px(194), tier_label, 10.5, INK3, "normal", "e")
-            self.text(x0, px(218), f"命中 {fmt_cny(c['hit'])} · 未命中 {fmt_cny(c['miss'])} · 输出 {fmt_cny(c['output'])}", 10, INK2)
+            self.text(x0, px(76), fmt_cny(c["total"]), 22, INK, "bold")
+            self.text(xr, px(76), tier_label, 10.5, INK3, "normal", "e")
+            self.text(x0, px(100), f"命中 {fmt_cny(c['hit'])} · 未命中 {fmt_cny(c['miss'])} · 输出 {fmt_cny(c['output'])}", 10, INK2)
 
-        self.divider(x0, xr, px(234))
+        self.divider(x0, xr, px(116))
 
-        # 区块三：DeepSeek 剩余余额
-        self.text(x0, px(252), "DeepSeek 剩余余额", 11, INK2)
+        # 区块二：DeepSeek 剩余余额
+        self.text(x0, px(134), "DeepSeek 剩余余额", 11, INK2)
         badge_f = self.font(11)
         badge_x = xr - badge_f.measure(badge_text)
-        self.dot(badge_x - px(8), px(252), st_color, px(3))
-        self.text(xr, px(252), badge_text, 11, INK, "normal", "e")
+        self.dot(badge_x - px(8), px(134), st_color, px(3))
+        self.text(xr, px(134), badge_text, 11, INK, "normal", "e")
 
         value_text, sub_text, clickable = self.balance_view()
-        self.text(x0, px(276), value_text, 26, "#ffffff" if (b and b.get("ok")) else INK2, "bold")
+        self.text(x0, px(158), value_text, 26, "#ffffff" if (b and b.get("ok")) else INK2, "bold")
         if clickable:
-            item = self.text(x0, px(298), sub_text, 10.5, LINK)
+            item = self.text(x0, px(182), sub_text, 10.5, LINK)
             self.state["config_rect"] = cv.bbox(item)
         else:
-            self.text(x0, px(298), sub_text, 10.5, INK2)
+            self.text(x0, px(182), sub_text, 10.5, INK2)
+
+    # ---------- 全局热键与隐藏 / 显示 ----------
+    def start_hotkey_listener(self):
+        def listen():
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+            user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+            user32.RegisterHotKey.restype = wintypes.BOOL
+            user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+            user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+            user32.GetMessageW.restype = wintypes.BOOL
+            self._listener_user32 = user32
+            self.hotkey_thread_id = kernel32.GetCurrentThreadId()
+            self._apply_hotkey(self.hotkey)
+            self.hotkey_ready.set()
+            msg = wintypes.MSG()
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
+                    self.hotkey_queue.put(True)
+                elif msg.message == WM_APP_RELOAD_HOTKEY:
+                    self._apply_hotkey(self._pending_hotkey)
+                    self._reload_done.set()
+            self._apply_hotkey(None)
+
+        threading.Thread(target=listen, daemon=True).start()
+
+    def _apply_hotkey(self, hotkey):
+        """在热键监听线程中调用：注销旧热键并注册 hotkey（None 表示只注销）。"""
+        user32 = self._listener_user32
+        if self.hotkey_ok:
+            user32.UnregisterHotKey(None, HOTKEY_ID)
+            self.hotkey_ok = False
+        if hotkey is None:
+            return
+        mods, vk = hotkey
+        self.hotkey_ok = bool(user32.RegisterHotKey(None, HOTKEY_ID, mods | HOTKEY_MOD_NOREPEAT, vk))
+
+    def _send_hotkey_reload(self, hotkey):
+        if not self.hotkey_thread_id:
+            return False
+        self._pending_hotkey = hotkey
+        self._reload_done.clear()
+        if not _user32.PostThreadMessageW(self.hotkey_thread_id, WM_APP_RELOAD_HOTKEY, 0, 0):
+            return False
+        return self._reload_done.wait(1.5)
+
+    def try_set_hotkey(self, mods, vk, canonical, save=True):
+        """主线程调用：尝试注册新快捷键并保存；被占用失败时恢复原快捷键。"""
+        old = self.hotkey
+        if (mods, vk) == old and self.hotkey_ok:
+            self.hotkey_label = canonical
+            self._update_hotkey_menu()
+            return True
+        ok = False
+        if self._send_hotkey_reload((mods, vk)):
+            ok = self.hotkey_ok
+        if not ok:
+            self._send_hotkey_reload(old)
+            return False
+        self.hotkey = (mods, vk)
+        self.hotkey_label = canonical
+        self._update_hotkey_menu()
+        if save:
+            try:
+                deepseek.set_config_value(HOTKEY_CONFIG_KEY, canonical)
+            except OSError:
+                pass
+        return True
+
+    def _update_hotkey_menu(self):
+        self.menu.entryconfigure(self.hide_menu_index, label=f"隐藏挂件（{self.hotkey_label}）")
+
+    def suspend_hotkey(self):
+        if self.hotkey_ok:
+            self._send_hotkey_reload(None)
+
+    def resume_hotkey(self):
+        if not self.hotkey_ok:
+            self._send_hotkey_reload(self.hotkey)
+
+    def ask_hotkey(self):
+        self.suspend_hotkey()
+        win = tk.Toplevel(self.root)
+        win.title("设置快捷键")
+        win.configure(bg=BG)
+        win.resizable(False, False)
+        win.attributes("-topmost", True)
+
+        current = tk.Label(win, text="", bg=BG, fg=INK2, font=self.font(11), anchor="w")
+        current.pack(fill="x", padx=20, pady=(16, 4))
+        prompt = tk.Label(win, text="请按下新的快捷键…", bg=BG, fg=INK, font=self.font(20, "bold"), anchor="w")
+        prompt.pack(fill="x", padx=20, pady=(0, 8))
+        status = tk.Label(win, text="需包含 Ctrl / Alt / Shift / Win 之一，主键支持字母、数字、F1-F12", bg=BG, fg=INK3, font=self.font(10.5), anchor="w", justify="left")
+        status.pack(fill="x", padx=20, pady=(0, 14))
+        tip = tk.Label(win, text="Esc 取消 · Backspace 恢复默认（Alt+Q）", bg=BG, fg=INK3, font=self.font(10), anchor="w")
+        tip.pack(fill="x", padx=20, pady=(0, 14))
+
+        def refresh_current():
+            current.configure(text=f"当前快捷键：{self.hotkey_label}")
+
+        refresh_current()
+
+        def show_error(msg):
+            prompt.configure(text="未设置", fg=INK2)
+            status.configure(text=msg, fg="#f08f8f")
+
+        def close():
+            if not self.hotkey_ok:
+                self.resume_hotkey()
+            win.destroy()
+
+        def apply(mods, vk, name):
+            canonical = _format_hotkey(mods, name)
+            if self.try_set_hotkey(mods, vk, canonical):
+                close()
+                return True
+            self.suspend_hotkey()
+            refresh_current()
+            show_error(f"{canonical} 注册失败（可能已被其他程序占用），请换一个")
+            return False
+
+        MODIFIER_KEYS = {
+            "Alt_L", "Alt_R", "Control_L", "Control_R", "Shift_L", "Shift_R",
+            "Win_L", "Win_R", "Super_L", "Super_R", "Meta_L", "Meta_R", "Caps_Lock", "Num_Lock",
+        }
+
+        def on_key(event):
+            if event.keysym == "Escape":
+                close()
+                return "break"
+            if event.keysym == "BackSpace":
+                mods, vk, canonical = parse_hotkey(DEFAULT_HOTKEY)
+                prompt.configure(text=canonical, fg=INK)
+                apply(mods, vk, canonical.rsplit("+", 1)[-1])
+                return "break"
+            if event.keysym in MODIFIER_KEYS:
+                return "break"
+            mods = 0
+            if _key_down(0x11):  # VK_CONTROL
+                mods |= HOTKEY_MOD_CONTROL
+            if _key_down(0x12):  # VK_MENU (Alt)
+                mods |= HOTKEY_MOD_ALT
+            if _key_down(0x10):  # VK_SHIFT
+                mods |= HOTKEY_MOD_SHIFT
+            if _key_down(0x5B) or _key_down(0x5C):  # VK_LWIN / VK_RWIN
+                mods |= HOTKEY_MOD_WIN
+            kc = event.keycode
+            name = None
+            if 0x41 <= kc <= 0x5A:
+                name = chr(kc)
+            elif 0x30 <= kc <= 0x39:
+                name = chr(kc)
+            elif 0x70 <= kc <= 0x7B:
+                name = f"F{kc - 0x70 + 1}"
+            else:
+                ks = event.keysym.upper()
+                if len(ks) == 1 and ks.isascii() and (ks.isalpha() or ks.isdigit()):
+                    name, kc = ks, ord(ks)
+                elif ks.startswith("F") and ks[1:].isdigit() and 1 <= int(ks[1:]) <= 12:
+                    name, kc = ks, 0x70 + int(ks[1:]) - 1
+            if name is None:
+                show_error("该按键不支持，主键请用字母 A-Z、数字 0-9 或 F1-F12")
+                return "break"
+            prompt.configure(text=_format_hotkey(mods, name), fg=INK)
+            if mods == 0:
+                show_error("快捷键至少需要一个修饰键（Ctrl / Alt / Shift / Win）")
+                return "break"
+            status.configure(text="需包含 Ctrl / Alt / Shift / Win 之一，主键支持字母、数字、F1-F12", fg=INK3)
+            apply(mods, kc, name)
+            return "break"
+
+        win.protocol("WM_DELETE_WINDOW", close)
+        win.bind("<KeyPress>", on_key)
+        win.update_idletasks()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        x = (self.root.winfo_screenwidth() - w) // 2
+        y = (self.root.winfo_screenheight() - h) // 2
+        win.geometry(f"+{x}+{y}")
+        win.focus_force()
+        win.grab_set()
+
+    def hide_widget(self):
+        if self.hidden:
+            return
+        self.hidden = True
+        self.state["expanded"] = False
+        self.left_at = None
+        self.root.withdraw()
+
+    def show_widget(self):
+        if not self.hidden:
+            return
+        self.hidden = False
+        self.root.deiconify()
+        self.root.overrideredirect(True)
+        self.root.attributes("-topmost", True)
+        try:
+            self.root.attributes("-transparentcolor", TRANSPARENT_KEY)
+        except tk.TclError:
+            pass
+        self.draw()
+
+    def toggle_hidden(self):
+        if self.hidden:
+            self.show_widget()
+        elif self.hotkey_ok:
+            self.hide_widget()
 
     # ---------- 交互 ----------
     def poll_hover(self):
+        if self.hidden:
+            self.root.after(100, self.poll_hover)
+            return
         # 轮询鼠标位置而不是依赖 Enter/Leave：窗口在鼠标下方缩放时 Enter 不一定会再触发
         x, y = self.root.winfo_pointerxy()
         wx, wy = self.root.winfo_rootx(), self.root.winfo_rooty()
@@ -577,6 +832,8 @@ class Widget:
             self.ask_api_key()
 
     def on_menu(self, event):
+        # 热键注册失败时不提供隐藏，避免隐藏后无法再唤出
+        self.menu.entryconfigure(self.hide_menu_index, state="normal" if self.hotkey_ok else "disabled")
         try:
             self.menu.tk_popup(event.x_root, event.y_root)
         finally:
