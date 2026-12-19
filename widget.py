@@ -6,7 +6,8 @@
 - 全局热键 Alt+Q：切换隐藏 / 显示（默认显示）
 - 右键菜单：配置 API Key、立即刷新、隐藏挂件、打开主界面、退出
 
-运行：pythonw widget.py   （无控制台窗口）；调试可用 python widget.py
+运行：pythonw widget.py            （无控制台窗口）；调试可用 python widget.py
+      pythonw widget.py --no-watch-claude  （只跑挂件本身，不监测 Claude 桌面应用进程）
 """
 import ctypes
 import queue
@@ -311,6 +312,8 @@ class Widget:
 
         self.state = {"summary": None, "balance": None, "expanded": False, "config_rect": None, "load_error": None}
         self.queue = queue.Queue()
+        self._refresh_in_flight = False
+        self._refresh_pending = False
         self.left_at = None
         self.fonts = {}
         self.watch_claude = watch_claude
@@ -372,6 +375,12 @@ class Widget:
 
     # ---------- 数据刷新 ----------
     def refresh_async(self, force=False):
+        if self._refresh_in_flight:
+            if force:
+                self._refresh_pending = True
+            return
+        self._refresh_in_flight = True
+
         def work():
             summary = None
             load_error = None
@@ -391,11 +400,15 @@ class Widget:
         try:
             while True:
                 summary, balance, load_error = self.queue.get_nowait()
+                self._refresh_in_flight = False
                 if summary is not None or self.state["summary"] is None:
                     self.state["summary"] = summary
                 self.state["balance"] = balance
                 self.state["load_error"] = load_error
                 self.draw()
+                if self._refresh_pending:
+                    self._refresh_pending = False
+                    self.refresh_async(force=True)
         except queue.Empty:
             pass
         try:
@@ -516,19 +529,38 @@ class Widget:
         self.root.geometry(f"{w}x{h}+{x}+{y}")
         self.cv.configure(width=w, height=h)
 
+    def _fit_text(self, text, font, max_width):
+        """把文本截短到 max_width 内（末尾加省略号）。"""
+        if max_width <= 0:
+            return ""
+        if font.measure(text) <= max_width:
+            return text
+        if font.measure("…") > max_width:
+            return ""
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if font.measure(text[:mid] + "…") <= max_width:
+                lo = mid
+            else:
+                hi = mid - 1
+        return text[:lo] + "…"
+
     def draw_capsule(self):
         px = self.px
         _, color, _ = self.status()
         text = self.capsule_text()
         f = self.font(12, "bold")
-        w = px(CAPSULE_PAD_X) + px(8) + px(8) + f.measure(text) + px(CAPSULE_PAD_X)
-        h = px(CAPSULE_H)
+        pad_left = px(CAPSULE_PAD_X) + px(8) + px(8)
+        pad_right = px(CAPSULE_PAD_X)
         max_w = self.area.right - self.area.left - px(MARGIN * 2)
-        w = min(w, max_w)
+        text = self._fit_text(text, f, max_w - pad_left - pad_right)
+        w = min(pad_left + f.measure(text) + pad_right, max_w)
+        h = px(CAPSULE_H)
         self.apply_geometry(w, h)
         self.card(w, h, h / 2)
         self.dot(px(CAPSULE_PAD_X) + px(4), h / 2, color)
-        self.cv.create_text(px(CAPSULE_PAD_X) + px(8) + px(8), h / 2, text=text, fill=INK, font=f, anchor="w")
+        self.cv.create_text(pad_left, h / 2, text=text, fill=INK, font=f, anchor="w")
 
     def draw_expanded(self):
         px = self.px
@@ -869,10 +901,12 @@ class Widget:
         self.root.mainloop()
 
 
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    watch_claude = "--no-watch-claude" not in argv
     if not acquire_single_instance():
         return 0
-    w = Widget()
+    w = Widget(watch_claude=watch_claude)
     w.run()
     return EXIT_USER_QUIT if w.user_quit else 0
 

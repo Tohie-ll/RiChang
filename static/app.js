@@ -10,11 +10,13 @@
     tier: localStorage.getItem(TIER_KEY) === 'pro' ? 'pro' : 'flash',
     collapsed: localStorage.getItem(COLLAPSE_KEY) === '1',
     keyFormOpen: false,
-    loading: false,
     summary: null,
     balance: null,
     config: null,
   };
+
+  // 只应用最新一次请求的结果：切换口径或手动刷新时旧请求自动作废
+  let refreshSeq = 0;
 
   // ---------- 格式化 ----------
   const fmtInt = (n) => Number(n || 0).toLocaleString('en-US');
@@ -60,8 +62,7 @@
   }
 
   async function refresh(force) {
-    if (state.loading) return;
-    state.loading = true;
+    const seq = ++refreshSeq;
     const tier = state.tier;
     const refreshBtn = $('refresh-btn');
     if (force && refreshBtn) refreshBtn.disabled = true;
@@ -71,7 +72,7 @@
         getJSON(`/api/balance${force ? '?force=1' : ''}`),
         getJSON('/api/config'),
       ]);
-      if (tier !== state.tier) return;
+      if (seq !== refreshSeq) return;
       state.summary = summary;
       state.balance = balance;
       state.config = config;
@@ -80,6 +81,7 @@
       renderBalance(balance, config);
       renderMini();
     } catch (err) {
+      if (seq !== refreshSeq) return;
       const msg = err && err.message ? err.message : '无法连接本地服务';
       const banner = $('banner');
       banner.textContent = `无法获取数据：${msg}。请确认已运行 python server.py。`;
@@ -87,8 +89,7 @@
       setBadge('error', '连接中断');
       $('dock-dot').dataset.state = 'error';
     } finally {
-      state.loading = false;
-      if (refreshBtn) refreshBtn.disabled = false;
+      if (seq === refreshSeq && refreshBtn) refreshBtn.disabled = false;
     }
   }
 
@@ -252,13 +253,30 @@
     return infos.find((i) => i.currency === 'CNY') || infos[0] || null;
   }
 
+  function applyKeySource(config) {
+    const isEnv = !!(config && config.source === 'env');
+    const changeBtn = $('change-key-btn');
+    const clearBtn = $('clear-key-btn');
+    changeBtn.disabled = isEnv;
+    clearBtn.disabled = isEnv;
+    changeBtn.title = isEnv ? '当前 Key 来自环境变量 DEEPSEEK_API_KEY，页面保存的 Key 不会生效' : '';
+    clearBtn.title = isEnv ? '当前 Key 来自环境变量 DEEPSEEK_API_KEY，无法在页面清除' : '';
+    if (isEnv) state.keyFormOpen = false;
+    return isEnv;
+  }
+
   function renderBalance(balance, config) {
     const pageForm = $('page-key-form');
     const actions = $('balance-actions');
     const dockForm = $('dock-key-form');
     const dockDot = $('dock-dot');
+    const isEnv = applyKeySource(config);
     const hint = config && config.key_hint ? config.key_hint : '';
-    const keySource = config && config.source === 'env' ? '环境变量 DEEPSEEK_API_KEY' : hint ? `Key ${hint}` : '';
+    const keySource = isEnv
+      ? '环境变量 DEEPSEEK_API_KEY（优先级高于 config.json，页面无法更改）'
+      : hint
+        ? `Key ${hint}`
+        : '';
 
     if (!balance.configured) {
       setBadge('warn', '未配置 Key');
@@ -285,7 +303,7 @@
       pageForm.hidden = !state.keyFormOpen;
       actions.hidden = false;
       setChangeKeyLabel(actions);
-      dockForm.hidden = false;
+      dockForm.hidden = isEnv;
       $('dock-balance').textContent = '—';
       $('dock-balance-sub').textContent = '连接失败';
       return;
