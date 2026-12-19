@@ -11,6 +11,7 @@
 """
 import ctypes
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -21,8 +22,11 @@ from tkinter import font as tkfont
 from tkinter import messagebox, simpledialog
 
 import deepseek
+import paths
 import pricing
 import usage_tracker
+
+DASHBOARD_URL = "http://127.0.0.1:8765/"
 
 # 必须在创建 Tk 之前启用 DPI 感知，避免高分屏下被系统拉伸模糊
 try:
@@ -346,7 +350,7 @@ class Widget:
         self.hide_menu_index = self.menu.index("end") + 1
         self.menu.add_command(label=f"隐藏挂件（{self.hotkey_label}）", command=self.hide_widget)
         self.menu.add_command(label="设置快捷键…", command=self.ask_hotkey)
-        self.menu.add_command(label="打开主界面", command=lambda: webbrowser.open("http://127.0.0.1:8765/"))
+        self.menu.add_command(label="打开主界面", command=self.open_dashboard)
         self.menu.add_command(label="退出", command=self.quit_user)
 
         self.cv.bind("<Button-1>", self.on_click)
@@ -870,6 +874,16 @@ class Widget:
             self.menu.tk_popup(event.x_root, event.y_root)
         finally:
             self.menu.grab_release()
+
+    def open_dashboard(self):
+        if paths.is_frozen():
+            # 打包版没有 server.py 脚本：拉起自身 --server 模式；端口已占用时 server 会直接打开浏览器
+            try:
+                subprocess.Popen([sys.executable, "--server"], cwd=paths.data_dir(), close_fds=True)
+            except OSError:
+                webbrowser.open(DASHBOARD_URL)
+            return
+        webbrowser.open(DASHBOARD_URL)
 
     def ask_api_key(self):
         key = simpledialog.askstring("DeepSeek API Key", "粘贴 DeepSeek API Key（保存到本机 config.json）：", show="*", parent=self.root)

@@ -14,9 +14,10 @@ import subprocess
 import sys
 import time
 
+import paths
 import widget
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = paths.data_dir()
 WIDGET_SCRIPT = os.path.join(BASE_DIR, "widget.py")
 LOG_PATH = os.path.join(BASE_DIR, "watchdog.log")
 
@@ -63,6 +64,8 @@ def widget_running():
 
 
 def widget_command():
+    if paths.is_frozen():
+        return [sys.executable, "--widget"]
     exe = sys.executable or "pythonw.exe"
     candidate = os.path.join(os.path.dirname(exe), "pythonw.exe")
     if os.path.isfile(candidate):

@@ -14,10 +14,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse, urlsplit
 
 import deepseek
+import paths
 import pricing
 import usage_tracker
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = paths.resource_dir()
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 MAX_BODY_BYTES = 16 * 1024
 
@@ -196,8 +197,14 @@ def main(argv=None):
     parser.add_argument("--no-open", action="store_true", help="启动后不自动打开浏览器")
     args = parser.parse_args(argv)
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}/"
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError:
+        # 端口已被占用：服务多半已在运行，直接打开主界面即可
+        if not args.no_open:
+            webbrowser.open(url)
+        return 0
     print(f"Token 用量控制器已启动：{url}")
     print("按 Ctrl+C 停止服务。")
     if not args.no_open:

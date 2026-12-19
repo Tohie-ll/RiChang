@@ -4,16 +4,30 @@
 
 纯 Python 3 标准库实现，无需安装任何依赖。
 
-## 安装包（Windows）
+## 安装包（Windows，免 Python）
 
-从 GitHub Releases 下载 `RiChang-Setup-1.0.0.zip`（https://github.com/Tohie-ll/RiChang/releases/latest ），解压后双击 `install.bat`：
+从 GitHub Releases 下载 **`RiChang-Setup.exe`**（https://github.com/Tohie-ll/RiChang/releases/latest ），双击即可安装：
 
-- 需要本机已安装 Python 3（含 tkinter）；程序本身零第三方依赖
-- 默认安装到 `%LOCALAPPDATA%\RiChang`，也可用 `python installer.py install --dir <目录>` 指定位置
-- 安装器会复制程序、写入登录自启动项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\RichangTokenWidget` 并启动守护进程；升级安装会保留已有的 `config.json`（API Key 不丢失）
-- 卸载：运行安装目录下的 `uninstall.bat`（结束进程、移除自启动项并删除安装目录，包括其中的 `config.json`）
+- 单文件安装程序：内置 Python 运行时与 tkinter 的 `RiChang.exe` + Inno Setup 安装器，**无需预装 Python、无需管理员权限**
+- 默认按当前用户安装到 `%LOCALAPPDATA%\RiChang`；升级安装会先结束正在运行的旧进程，并保留已有的 `config.json`（API Key 不丢失）
+- 自动写入登录自启动项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\RichangTokenWidget`（值为 `"<安装目录>\RiChang.exe" --watchdog`）并启动守护进程；开始菜单有“打开主界面”快捷方式
+- 卸载：Windows 设置 → 应用 → RiChang 今日用量控制器，或安装目录下的 `unins000.exe`（结束进程、移除自启动项并删除安装目录，包括其中的 `config.json`）
 
-重新构建安装包：`python installer/build_installer.py`，输出 `dist/RiChang-Setup-<版本>.zip`。
+`RiChang.exe` 单文件也可单独使用：不带参数打开主界面；`--watchdog` 守护进程；`--widget [--no-watch-claude]` 只显示挂件；`--server [--port 8765] [--no-open]` 启动本地服务。
+
+### 旧版安装包（需要本机 Python 3）
+
+`RiChang-Setup-1.0.0.zip` 解压后双击 `install.bat`，需要本机已安装 Python 3（含 tkinter）；构建：`python installer/build_installer.py`。
+
+### 构建免 Python 安装包
+
+```powershell
+python -m pip install pyinstaller==6.22.3
+python installer/build_exe.py        # 生成 build/exe-dist/RiChang.exe（PyInstaller 单文件）
+python installer/build_setup_exe.py  # 用 Inno Setup 6 编译生成 dist/RiChang-Setup.exe
+```
+
+需要本机安装 Inno Setup 6（`ISCC.exe` 在 PATH 或默认安装目录即可）。GitHub Actions 工作流 `.github/workflows/build-release.yml` 会在发布 Release 时自动构建，并把 `RiChang-Setup.exe` 上传到该 Release 附件；也可在 Actions 页手动触发（`workflow_dispatch`）下载构建产物。打包工具仅在构建阶段使用，程序运行时仍只依赖 Python 标准库与 tkinter（已打进 exe）。
 
 ## 桌面悬浮挂件（贴屏幕右下角）
 
@@ -36,7 +50,7 @@ pythonw watchdog.py
 - 未配置 Key 时：点击卡片底部蓝色提示或胶囊即可弹出输入框
 - 全局热键 `Alt+Q`（默认）：在任意窗口中切换隐藏 / 显示挂件（默认启动时显示；隐藏后挂件进程继续在后台运行，按快捷键再次唤出）
 - 修改快捷键：挂件右键菜单 →「设置快捷键…」，在弹窗中直接按下新的组合键（需包含 Ctrl / Alt / Shift / Win 之一，主键支持字母 A-Z、数字 0-9、F1-F12；Esc 取消，Backspace 恢复默认 `Alt+Q`），也可在 `config.json` 中修改 `widget_hotkey` 字段（如 `"Ctrl+Alt+Q"`）；新快捷键被其他程序占用时会提示并保留原快捷键，设置成功后自动保存并立即生效
-- 右键菜单：配置 DeepSeek API Key… / 立即刷新 / 隐藏挂件（当前快捷键） / 设置快捷键… / 打开主界面（需运行 `server.py`）/ 退出
+- 右键菜单：配置 DeepSeek API Key… / 立即刷新 / 隐藏挂件（当前快捷键） / 设置快捷键… / 打开主界面（自动启动本地服务并打开浏览器）/ 退出
 - 数据与 Web 主界面同源，每 8 秒自动刷新
 - 监测 Claude 桌面应用进程（`WindowsApps\Claude_*\app\Claude.exe` 或安装版 `AnthropicClaude\`）；Claude Code CLI 的 `claude.exe` 不算
 
@@ -87,10 +101,13 @@ python server.py
 
 | 文件 | 作用 |
 |---|---|
+| `richang.py` | 统一入口：`--widget` / `--watchdog` / `--server` 分派（打包后的 `RiChang.exe` 入口） |
+| `paths.py` | 运行时路径适配：源码运行与 PyInstaller 冻结 exe 下的数据目录 / 资源目录 |
 | `widget.py` | 贴屏幕右下角的桌面悬浮挂件（tkinter，零依赖） |
 | `watchdog.py` | 守护进程：Claude 桌面应用打开时自动拉起挂件 |
-| `installer/` | Windows 安装包源码：`installer.py`、`install.bat`、`uninstall.bat`、构建脚本 `build_installer.py` |
-| `启动悬浮挂件.bat` | 双击后台启动守护（进而拉起挂件） |
+| `installer/` | 安装包源码：`RiChang.iss`（Inno Setup）、`build_exe.py`、`build_setup_exe.py`；旧版 zip：`installer.py`、`install.bat`、`uninstall.bat`、`build_installer.py` |
+| `.github/workflows/build-release.yml` | GitHub Actions：发布 Release 时自动构建并上传 `RiChang-Setup.exe` |
+| `启动悬浮挂件.bat` | 双击后台启动守护（进而拉起挂件，源码运行用） |
 | `server.py` | 本地 HTTP 服务与 `/api/*` 路由 |
 | `usage_tracker.py` | 聚合 Claude Code 今日用量 |
 | `pricing.py` | DeepSeek 价格表、高峰时段判断与费用计算 |
