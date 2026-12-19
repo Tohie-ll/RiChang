@@ -48,8 +48,8 @@ FONT_FAMILY = "Microsoft YaHei UI"
 REFRESH_MS = 8000
 COLLAPSE_DELAY_MS = 260
 
-# Claude 桌面应用监测：连续 2 次（约 3~6 秒）检测不到其进程就关闭挂件
-CLAUDE_CHECK_MS = 3000
+# Claude 桌面应用监测：每秒检查一次，连续 2 次（约 1~2 秒）检测不到其进程就关闭挂件
+CLAUDE_CHECK_MS = 1000
 CLAUDE_MISS_LIMIT = 2
 # 桌面应用可执行文件路径特征（Microsoft Store 版在 WindowsApps\Claude_<版本>\，安装版在 AnthropicClaude\）；
 # 不匹配 Claude Code CLI 的 claude.exe（路径含 Claude-3p\claude-code\）

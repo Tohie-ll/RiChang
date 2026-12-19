@@ -22,10 +22,10 @@ cd "D:\Claude xx\Richang"
 pythonw watchdog.py
 ```
 
-或直接双击 `启动悬浮挂件.bat`（它启动的是守护进程 `watchdog.py`）。只跑挂件本身可用 `pythonw widget.py --no-watch-claude`（不监测 Claude 桌面应用，Claude 未打开时挂件也会一直显示）；不加 `--no-watch-claude` 时，Claude 桌面应用未运行约 6 秒后挂件会自动关闭。
+或直接双击 `启动悬浮挂件.bat`（它启动的是守护进程 `watchdog.py`）。只跑挂件本身可用 `pythonw widget.py --no-watch-claude`（不监测 Claude 桌面应用，Claude 未打开时挂件也会一直显示）；不加 `--no-watch-claude` 时，Claude 桌面应用未运行约 1~2 秒后挂件会自动关闭。
 
 **联动规则**
-- `watchdog.py` 常驻守护，每 2 秒检查一次：**Claude 桌面应用一打开且挂件未运行，就自动拉起挂件**；Claude 退出后约 3~6 秒挂件自动关闭，守护继续等待 Claude 再次打开
+- `watchdog.py` 常驻守护，每 2 秒检查一次：**Claude 桌面应用一打开且挂件未运行，就自动拉起挂件**；Claude 退出后约 1~2 秒挂件自动关闭，守护继续等待 Claude 再次打开
 - 从挂件右键菜单点“退出”会同时结束守护，之后不再自动拉起（重新运行 `pythonw watchdog.py` / 双击 bat 即恢复）
 - 单实例：重复启动只会保留一个守护和一个挂件；守护运行记录写入 `watchdog.log`
 
