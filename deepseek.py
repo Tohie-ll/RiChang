@@ -21,7 +21,9 @@ try:
 except ImportError:  # 非 Windows 平台退化为仅进程内互斥
     msvcrt = None
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+import paths
+
+BASE_DIR = paths.data_dir()
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 CONFIG_LOCK_PATH = CONFIG_PATH + ".lock"
 BALANCE_URL = "https://api.deepseek.com/user/balance"
