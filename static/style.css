@@ -279,6 +279,8 @@ body {
   text-decoration-color: rgba(106, 171, 241, 0.45);
 }
 .link-btn:hover { color: #8fc0f6; text-decoration-color: currentColor; }
+.link-btn:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
+.link-btn:disabled:hover { color: var(--link); text-decoration-color: rgba(106, 171, 241, 0.45); }
 
 /* ---------- 表格 ---------- */
 .table-title { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--ink-2); letter-spacing: 0.02em; }

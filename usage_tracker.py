@@ -7,12 +7,17 @@ message.usage 是一次模型调用的用量。流式响应会把同一条消息
 import glob
 import json
 import os
+import threading
 from datetime import datetime
 
 import pricing
 
 PROJECTS_DIR = os.path.join(os.path.expanduser("~"), ".claude", "projects")
 SYNTHETIC_MODELS = {"<synthetic>"}
+
+_cache_lock = threading.Lock()
+# 规范化路径 -> {"stamp": (mtime_ns, size), "day": day, "records": [...]}
+_file_cache = {}
 
 
 def _parse_ts(value):
@@ -31,16 +36,17 @@ def _project_name(path, projects_dir):
     return first if first and first != rel else os.path.basename(os.path.dirname(path))
 
 
-def collect_usage(projects_dir=PROJECTS_DIR):
-    """返回全部项目的 assistant 用量记录（已按 message.id 去重）。"""
-    records = {}
-    for path in glob.glob(os.path.join(projects_dir, "**", "*.jsonl"), recursive=True):
-        project = _project_name(path, projects_dir)
-        try:
-            fh = open(path, "r", encoding="utf-8")
-        except OSError:
-            continue
-        with fh:
+def _int_or_zero(value):
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _parse_file(path, project, day):
+    records = []
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 line = line.strip()
                 if not line or '"usage"' not in line:
@@ -63,22 +69,58 @@ def collect_usage(projects_dir=PROJECTS_DIR):
                 ts = _parse_ts(entry.get("timestamp"))
                 if ts is None:
                     continue
-                hit = int(usage.get("cache_read_input_tokens") or 0)
-                miss = int(usage.get("input_tokens") or 0) + int(usage.get("cache_creation_input_tokens") or 0)
-                output = int(usage.get("output_tokens") or 0)
+                if day is not None and ts.astimezone().date() != day:
+                    continue
+                hit = _int_or_zero(usage.get("cache_read_input_tokens"))
+                miss = _int_or_zero(usage.get("input_tokens")) + _int_or_zero(usage.get("cache_creation_input_tokens"))
+                output = _int_or_zero(usage.get("output_tokens"))
                 if hit + miss + output <= 0:
                     continue
                 key = msg.get("id") or entry.get("uuid") or f"{path}:{entry.get('timestamp')}"
-                prev = records.get(key)
-                if prev is None or ts >= prev["ts"]:
-                    records[key] = {
-                        "ts": ts,
-                        "project": project,
-                        "model": model,
-                        "hit": hit,
-                        "miss": miss,
-                        "output": output,
-                    }
+                records.append((key, ts, project, model, hit, miss, output))
+    except OSError:
+        pass
+    return records
+
+
+def collect_usage(projects_dir=PROJECTS_DIR, day=None):
+    """返回 assistant 用量记录（已按 message.id 去重）；day 指定时只保留该本地日期的记录。
+
+    解析结果按文件 mtime/size 缓存，只有变化过的会话文件才会被重新读取。
+    """
+    with _cache_lock:
+        paths = glob.glob(os.path.join(projects_dir, "**", "*.jsonl"), recursive=True)
+        live = set()
+        merged = []
+        for path in paths:
+            norm = os.path.normcase(os.path.abspath(path))
+            live.add(norm)
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            stamp = (st.st_mtime_ns, st.st_size)
+            cached = _file_cache.get(norm)
+            if cached is None or cached["stamp"] != stamp or cached["day"] != day:
+                project = _project_name(path, projects_dir)
+                cached = {"stamp": stamp, "day": day, "records": _parse_file(path, project, day)}
+                _file_cache[norm] = cached
+            merged.extend(cached["records"])
+        for stale in [p for p in _file_cache if p not in live]:
+            del _file_cache[stale]
+
+    records = {}
+    for key, ts, project, model, hit, miss, output in merged:
+        prev = records.get(key)
+        if prev is None or ts >= prev["ts"]:
+            records[key] = {
+                "ts": ts,
+                "project": project,
+                "model": model,
+                "hit": hit,
+                "miss": miss,
+                "output": output,
+            }
     return list(records.values())
 
 
@@ -120,7 +162,7 @@ def summarize(today=None, tier=pricing.DEFAULT_TIER, projects_dir=PROJECTS_DIR):
     by_project = {}
     requests = 0
 
-    for rec in collect_usage(projects_dir):
+    for rec in collect_usage(projects_dir, day=today):
         if rec["ts"].astimezone().date() != today:
             continue
         requests += 1

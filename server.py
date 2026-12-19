@@ -11,7 +11,7 @@ import sys
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlsplit
 
 import deepseek
 import pricing
@@ -80,6 +80,46 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("请求体必须是 JSON 对象")
         return data
 
+    def _host_trusted(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            return False
+        if host.startswith("["):
+            hostname = host.partition("]")[0] + "]"
+        else:
+            hostname = host.split(":", 1)[0]
+        return hostname in ("127.0.0.1", "localhost", "[::1]")
+
+    def _origin_trusted(self):
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            port = self.server.server_address[1]
+            allowed = {f"http://{h}:{port}" for h in ("127.0.0.1", "localhost", "[::1]")}
+            return origin.strip().lower() in allowed
+        referer = self.headers.get("Referer")
+        if referer:
+            try:
+                parts = urlsplit(referer.strip())
+            except ValueError:
+                return False
+            return parts.scheme in ("http", "https") and (parts.hostname or "").lower() in ("127.0.0.1", "localhost")
+        return True
+
+    def _api_access_error(self, write=False, require_json=False):
+        """拦截跨站请求与 DNS rebinding：校验 Host、Sec-Fetch-Site、Origin/Referer 与 Content-Type。"""
+        if not self._host_trusted():
+            return "拒绝访问：Host 不受信任"
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site in ("cross-site", "same-site"):
+            return "拒绝跨站请求"
+        if write and not self._origin_trusted():
+            return "拒绝访问：请求来源不受信任"
+        if require_json:
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                return "Content-Type 必须为 application/json"
+        return None
+
     def do_GET(self):
         parsed = urlparse(self.path)
         route = parsed.path
@@ -89,6 +129,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file("index.html")
         if route.startswith("/static/"):
             return self._send_file(route[len("/static/"):])
+
+        if route.startswith("/api/"):
+            denied = self._api_access_error()
+            if denied:
+                return self._send_json(403, {"error": denied})
 
         if route == "/api/summary":
             tier = (query.get("tier") or [pricing.DEFAULT_TIER])[0]
@@ -119,6 +164,9 @@ class Handler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         if route != "/api/config":
             return self._send_json(404, {"error": "Not Found"})
+        denied = self._api_access_error(write=True, require_json=True)
+        if denied:
+            return self._send_json(403, {"error": denied})
         try:
             body = self._read_json_body()
             result = deepseek.set_api_key(body.get("api_key", ""))
@@ -132,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         if route != "/api/config":
             return self._send_json(404, {"error": "Not Found"})
+        denied = self._api_access_error(write=True)
+        if denied:
+            return self._send_json(403, {"error": denied})
         try:
             result = deepseek.clear_api_key()
         except OSError as exc:

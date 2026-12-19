@@ -22,7 +22,7 @@ cd "D:\Claude xx\Richang"
 pythonw watchdog.py
 ```
 
-或直接双击 `启动悬浮挂件.bat`（它启动的是守护进程 `watchdog.py`）。只跑挂件本身可用 `pythonw widget.py`。
+或直接双击 `启动悬浮挂件.bat`（它启动的是守护进程 `watchdog.py`）。只跑挂件本身可用 `pythonw widget.py --no-watch-claude`（不监测 Claude 桌面应用，Claude 未打开时挂件也会一直显示）；不加 `--no-watch-claude` 时，Claude 桌面应用未运行约 6 秒后挂件会自动关闭。
 
 **联动规则**
 - `watchdog.py` 常驻守护，每 2 秒检查一次：**Claude 桌面应用一打开且挂件未运行，就自动拉起挂件**；Claude 退出后约 3~6 秒挂件自动关闭，守护继续等待 Claude 再次打开
@@ -66,20 +66,20 @@ cd "D:\Claude xx\Richang"
 python server.py
 ```
 
-启动后自动打开 http://127.0.0.1:8765/ （加 `--no-open` 不自动打开，`--port 9000` 换端口）。服务只监听本机 127.0.0.1，按 Ctrl+C 停止。页面顶部有当前时段徽章（如 `● 空闲时段 · 60 小时 23 分钟后进入高峰时段`），成本卡与左下角控制器也同步显示当前时段与倒计时（高峰时显示多少时间后进入空闲时段，空闲时显示多少时间后进入高峰时段；只显示小时和分钟，不折算天数），每 8 秒自动更新。
+启动后自动打开 http://127.0.0.1:8765/ （加 `--no-open` 不自动打开，`--port 9000` 换端口）。服务只监听本机 127.0.0.1，按 Ctrl+C 停止；`/api/*` 只接受来自本机地址页面的请求（校验 Host、Sec-Fetch-Site、Origin/Referer 与 JSON Content-Type，拒绝跨站请求）。页面顶部有当前时段徽章（如 `● 空闲时段 · 60 小时 23 分钟后进入高峰时段`），成本卡与左下角控制器也同步显示当前时段与倒计时（高峰时显示多少时间后进入空闲时段，空闲时显示多少时间后进入高峰时段；只显示小时和分钟，不折算天数），每 8 秒自动更新。
 
 ## 配置 DeepSeek API Key
 
 任选其一：
 
-1. 在页面（或左下角控制器）的输入框粘贴 API Key 并保存，写入同目录 `config.json`（明文，请勿分享该文件）。
-2. 设置环境变量 `DEEPSEEK_API_KEY`（优先级高于 `config.json`）。
+1. 在页面（或左下角控制器）的输入框粘贴 API Key 并保存，写入同目录 `config.json`（明文，请勿分享该文件；写入采用临时文件原子替换并加锁，避免多进程互相覆盖）。
+2. 设置环境变量 `DEEPSEEK_API_KEY`（优先级高于 `config.json`）。此时页面会提示当前凭据来自环境变量，并禁用“更换 API Key / 清除已保存的 Key”按钮——页面上的修改不会生效，需改环境变量后重启。
 
 未配置 Key 时，用量统计与折算照常显示，余额区显示“未配置 Key”。
 
 ## 数据口径
 
-- **今日消耗折算**：读取本机 Claude Code 会话记录 `~/.claude/projects/**/*.jsonl`，按 `message.id` 去重，统计本地时区今日所有项目的 assistant 用量（拆分为“输入 · 缓存命中 / 输入 · 缓存未命中 / 输出”），再按下面的价格换算成折算消耗。
+- **今日消耗折算**：读取本机 Claude Code 会话记录 `~/.claude/projects/**/*.jsonl`，按 `message.id` 去重，统计本地时区今日所有项目的 assistant 用量（拆分为“输入 · 缓存命中 / 输入 · 缓存未命中 / 输出”），再按下面的价格换算成折算消耗。解析结果按文件修改时间与大小缓存，只有变化过的会话文件才会被重新读取。
 - **折算消耗**：按 DeepSeek 官方定价（抓取日期 2026-12-17，https://api-docs.deepseek.com/zh-cn/quick_start/pricing ，单位元/百万 tokens）换算，可切换 `deepseek-flash` 与 `deepseek-v4-pro` 两种口径。Claude 的 `cache_read_input_tokens` 计为缓存命中输入，`input_tokens + cache_creation_input_tokens` 计为未命中输入，`output_tokens` 计为输出。每条请求按其时间的北京时间区分高峰（周一至周五 9:00-12:00、14:00-18:00）与空闲价，空闲价为高峰价一半；中国法定节假日未单独处理。
 - **剩余余额**：DeepSeek `GET https://api.deepseek.com/user/balance`，服务端缓存 20 秒，点“刷新”立即更新。
 
