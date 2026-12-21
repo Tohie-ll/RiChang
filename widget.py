@@ -550,9 +550,16 @@ class Widget:
                 hi = mid - 1
         return text[:lo] + "…"
 
+    def capsule_dot_color(self):
+        """胶囊「今日」左侧圆点颜色：有摘要时按当前时段着色（空闲绿 / 高峰黄），与展开卡片一致。"""
+        s = self.state["summary"]
+        period = (s or {}).get("period") or {}
+        if period.get("label"):
+            return WARN if period.get("is_peak") else GOOD
+        return self.status()[1]
+
     def draw_capsule(self):
         px = self.px
-        _, color, _ = self.status()
         text = self.capsule_text()
         f = self.font(12, "bold")
         pad_left = px(CAPSULE_PAD_X) + px(8) + px(8)
@@ -563,7 +570,7 @@ class Widget:
         h = px(CAPSULE_H)
         self.apply_geometry(w, h)
         self.card(w, h, h / 2)
-        self.dot(px(CAPSULE_PAD_X) + px(4), h / 2, color)
+        self.dot(px(CAPSULE_PAD_X) + px(4), h / 2, self.capsule_dot_color())
         self.cv.create_text(pad_left, h / 2, text=text, fill=INK, font=f, anchor="w")
 
     def draw_expanded(self):
