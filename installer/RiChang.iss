@@ -42,6 +42,18 @@ Source: "..\config.example.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+Type: files; Name: "{app}\*.py"
+Type: files; Name: "{app}\*.pyc"
+Type: files; Name: "{app}\install.bat"
+Type: files; Name: "{app}\uninstall.bat"
+Type: files; Name: "{app}\启动悬浮挂件.bat"
+Type: files; Name: "{app}\README.md"
+Type: files; Name: "{app}\LICENSE"
+Type: files; Name: "{app}\config.example.json"
+Type: filesandordirs; Name: "{app}\static"
+Type: filesandordirs; Name: "{app}\__pycache__"
+
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式（打开主界面）"; Flags: unchecked
 
@@ -63,13 +75,36 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#MyAppExeName}"; Flags: run
 Type: files; Name: "{app}\config.json"
 Type: files; Name: "{app}\config.json.lock"
 Type: files; Name: "{app}\watchdog.log"
+Type: files; Name: "{app}\*.py"
+Type: files; Name: "{app}\*.pyc"
+Type: files; Name: "{app}\*.bat"
+Type: files; Name: "{app}\config.example.json"
+Type: filesandordirs; Name: "{app}\static"
+Type: filesandordirs; Name: "{app}\__pycache__"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+procedure StopLegacyPython();
+var
+  ResultCode: Integer;
+  PS: String;
+begin
+  { 结束旧版（源码 / zip 安装）由 pythonw.exe 运行的 guardian 与挂件，避免它继续占用互斥体、界面停留在旧版 }
+  PS := '1..2 | ForEach-Object { Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and ($_.CommandLine -match ''watchdog\.py|widget\.py|richang\.py'') -and ($_.Name -eq ''pythonw.exe'' -or $_.Name -eq ''python.exe'') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 400 }';
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -ExecutionPolicy Bypass -Command "' + PS + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  StopLegacyPython();
   Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    StopLegacyPython();
 end;

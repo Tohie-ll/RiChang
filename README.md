@@ -9,7 +9,7 @@
 从 GitHub Releases 下载 **`RiChang-Setup.exe`**（https://github.com/Tohie-ll/RiChang/releases/latest ），双击即可安装：
 
 - 单文件安装程序：内置 Python 运行时与 tkinter 的 `RiChang.exe` + Inno Setup 安装器，**无需预装 Python、无需管理员权限**
-- 默认按当前用户安装到 `%LOCALAPPDATA%\RiChang`；升级安装会先结束正在运行的旧进程，并保留已有的 `config.json`（API Key 不丢失）
+- 默认按当前用户安装到 `%LOCALAPPDATA%\RiChang`；升级安装会先结束正在运行的旧进程（包括旧版 zip / 源码运行时由 `pythonw.exe` 运行的守护与挂件）并清理旧版程序文件，同时保留已有的 `config.json`（API Key 不丢失）
 - 自动写入登录自启动项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\RichangTokenWidget`（值为 `"<安装目录>\RiChang.exe" --watchdog`）并启动守护进程；开始菜单有“打开主界面”快捷方式
 - 卸载：Windows 设置 → 应用 → RiChang 今日用量控制器，或安装目录下的 `unins000.exe`（结束进程、移除自启动项并删除安装目录，包括其中的 `config.json`）
 
