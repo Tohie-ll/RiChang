@@ -19,7 +19,7 @@ import time
 import winreg
 
 APP_NAME = "RiChang"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_VALUE = "RichangTokenWidget"
 

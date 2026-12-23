@@ -17,7 +17,7 @@
 
 ### 旧版安装包（需要本机 Python 3）
 
-`RiChang-Setup-1.0.0.zip` 解压后双击 `install.bat`，需要本机已安装 Python 3（含 tkinter）；构建：`python installer/build_installer.py`。
+`RiChang-Setup-1.1.0.zip` 解压后双击 `install.bat`，需要本机已安装 Python 3（含 tkinter）；构建：`python installer/build_installer.py`。
 
 ### 构建免 Python 安装包
 

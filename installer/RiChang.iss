@@ -3,7 +3,7 @@
 ; 输出：dist/RiChang-Setup.exe（单文件，按用户安装，无需管理员权限、无需预装 Python）
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 
 #define MyAppName "RiChang"
