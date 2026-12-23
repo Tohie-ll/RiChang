@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 
+import crashlog
 import paths
 import widget
 
@@ -79,6 +80,7 @@ def launch_widget():
 
 
 def main():
+    crashlog.install("watchdog")
     if not acquire_watchdog_instance():
         return 0
     proc = None
@@ -102,6 +104,7 @@ def main():
                 _log(f"claude is running -> launched widget pid {proc.pid}")
         except Exception as exc:  # noqa: BLE001 - 守护进程不能因单次异常退出
             _log(f"watchdog error: {exc}")
+            crashlog.log_exception("watchdog loop error")
         time.sleep(POLL_SECONDS)
 
 

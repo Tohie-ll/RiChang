@@ -13,6 +13,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse, urlsplit
 
+import crashlog
 import deepseek
 import paths
 import pricing
@@ -191,7 +192,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_json(200, result)
 
 
+class LocalHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        host = client_address[0] if client_address else "?"
+        crashlog.log_exception(f"HTTP handler error ({host})")
+
+
 def main(argv=None):
+    crashlog.install("server")
     parser = argparse.ArgumentParser(description="Token 用量控制器：今日 token 用量 / DeepSeek 折算消耗 / DeepSeek 剩余余额")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
     parser.add_argument("--no-open", action="store_true", help="启动后不自动打开浏览器")
@@ -199,7 +207,7 @@ def main(argv=None):
 
     url = f"http://127.0.0.1:{args.port}/"
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = LocalHTTPServer(("127.0.0.1", args.port), Handler)
     except OSError:
         # 端口已被占用：服务多半已在运行，直接打开主界面即可
         if not args.no_open:

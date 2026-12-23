@@ -44,6 +44,8 @@ def main():
         "--add-data",
         f"{STATIC_DIR}{os.pathsep}static",
         "--hidden-import",
+        "crashlog",
+        "--hidden-import",
         "widget",
         "--hidden-import",
         "watchdog",

@@ -4,6 +4,8 @@ config.json
 config.json.lock
 .config.*.tmp
 watchdog.log
+crash.log
+crash.log.1
 .claude/
 .shots/
 dist/

@@ -21,6 +21,7 @@ from ctypes import wintypes
 from tkinter import font as tkfont
 from tkinter import messagebox, simpledialog
 
+import crashlog
 import deepseek
 import paths
 import pricing
@@ -308,6 +309,7 @@ class Widget:
         except tk.TclError:
             pass
         self.root.configure(bg=TRANSPARENT_KEY)
+        self.root.report_callback_exception = self._report_callback_exception
 
         self.scale = max(1.0, self.root.winfo_fpixels("1i") / 96.0)
         self.area = work_area()
@@ -366,6 +368,9 @@ class Widget:
         self.root.after(100, self.poll_hover)
         if self.watch_claude:
             self.poll_claude()
+
+    def _report_callback_exception(self, exc_type, exc_value, exc_tb):
+        crashlog.log_exception("tkinter callback exception", exc_type, exc_value, exc_tb)
 
     # ---------- 缩放与字体 ----------
     def px(self, v):
@@ -923,6 +928,7 @@ class Widget:
 
 
 def main(argv=None):
+    crashlog.install("widget")
     argv = sys.argv[1:] if argv is None else list(argv)
     watch_claude = "--no-watch-claude" not in argv
     if not acquire_single_instance():

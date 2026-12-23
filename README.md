@@ -91,6 +91,10 @@ python server.py
 
 未配置 Key 时，用量统计与折算照常显示，余额区显示“未配置 Key”。
 
+## 崩溃日志
+
+程序（挂件、守护进程、本地服务）遇到未捕获异常时，会把时间、运行角色、环境信息与完整堆栈追加写入 `crash.log`，位置与 `config.json` 同目录：安装后为 `%LOCALAPPDATA%\RiChang\crash.log`，源码运行为项目目录。Tk 回调异常、后台线程异常、HTTP 处理异常与守护循环异常都会记录；单个日志超过 256KB 时自动轮换为 `crash.log.1`。排查闪退问题时把该文件附上即可。
+
 ## 数据口径
 
 - **今日消耗折算**：读取本机 Claude Code 会话记录 `~/.claude/projects/**/*.jsonl`，按 `message.id` 去重，统计本地时区今日所有项目的 assistant 用量（拆分为“输入 · 缓存命中 / 输入 · 缓存未命中 / 输出”），再按下面的价格换算成折算消耗。解析结果按文件修改时间与大小缓存，只有变化过的会话文件才会被重新读取。
@@ -112,5 +116,6 @@ python server.py
 | `usage_tracker.py` | 聚合 Claude Code 今日用量 |
 | `pricing.py` | DeepSeek 价格表、高峰时段判断与费用计算 |
 | `deepseek.py` | DeepSeek 余额接口适配层与 API Key 配置 |
+| `crashlog.py` | 崩溃日志：未捕获异常 / Tk 回调 / 后台线程异常写入 `crash.log` |
 | `static/index.html` `style.css` `app.js` | 主界面与左下角控制器 |
 | `config.example.json` | 配置文件示例 |

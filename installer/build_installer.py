@@ -16,6 +16,7 @@ APP_FILES = [
     "README.md",
     "config.example.json",
     "启动悬浮挂件.bat",
+    "crashlog.py",
     "deepseek.py",
     "paths.py",
     "pricing.py",

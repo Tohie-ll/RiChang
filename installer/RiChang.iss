@@ -75,6 +75,8 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#MyAppExeName}"; Flags: run
 Type: files; Name: "{app}\config.json"
 Type: files; Name: "{app}\config.json.lock"
 Type: files; Name: "{app}\watchdog.log"
+Type: files; Name: "{app}\crash.log"
+Type: files; Name: "{app}\crash.log.1"
 Type: files; Name: "{app}\*.py"
 Type: files; Name: "{app}\*.pyc"
 Type: files; Name: "{app}\*.bat"

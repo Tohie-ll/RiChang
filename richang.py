@@ -10,7 +10,10 @@
 """
 import sys
 
+import crashlog
+
 MODE_FLAGS = ("--widget", "--watchdog", "--server")
+ROLES = {None: "server", "--server": "server", "--widget": "widget", "--watchdog": "watchdog"}
 
 
 def main(argv=None):
@@ -21,17 +24,26 @@ def main(argv=None):
             mode = flag
             argv.remove(flag)
             break
-    if mode == "--widget":
-        import widget
+    crashlog.install(ROLES[mode])
+    try:
+        if mode == "--widget":
+            import widget
 
-        return widget.main(argv)
-    if mode == "--watchdog":
-        import watchdog
+            return widget.main(argv)
+        if mode == "--watchdog":
+            import watchdog
 
-        return watchdog.main()
-    import server
+            return watchdog.main()
+        import server
 
-    return server.main(argv)
+        return server.main(argv)
+    except KeyboardInterrupt:
+        return 0
+    except SystemExit:
+        raise
+    except BaseException:  # noqa: BLE001 - 打包为无控制台 exe 时把启动/运行异常写入崩溃日志
+        crashlog.log_exception("fatal error in richang main")
+        return 1
 
 
 if __name__ == "__main__":
